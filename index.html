@@ -325,10 +325,12 @@ function blockedHtml(r) {
 
 // ---------- Zustand der Oberfläche ----------
 var UI = { evOpen: {}, tab: "bestand", filter: null, q: "", stack: [], edit: false, msg: "" };
+(function () { try { var v = JSON.parse(localStorage.getItem("daro-inventar-ansicht") || "null"); if (v) { UI.tab = v.tab || "bestand"; UI.stack = v.stack || []; UI.filter = v.filter || null; UI.q = v.q || ""; UI.more = !!v.more; } } catch (e) {} })();
+function saveView() { try { localStorage.setItem("daro-inventar-ansicht", JSON.stringify({ tab: UI.tab, stack: UI.stack, filter: UI.filter, q: UI.q, more: UI.more })); } catch (e) {} }
 var wide = window.matchMedia("(min-width:960px)");
 
 function render() {
-  if (!SY.url) { document.getElementById("pane").innerHTML = vConnect(); document.getElementById("dpane").innerHTML = ""; document.getElementById("tabbar").innerHTML = ""; return; }
+  if (!SY.token) { document.getElementById("pane").innerHTML = vConnect(); document.getElementById("dpane").innerHTML = ""; document.getElementById("tabbar").innerHTML = ""; return; }
   var active = DB.events.filter(function (e) { return evStatus(e) !== "vorbei"; }).length;
   document.getElementById("tabbar").innerHTML = TABS.map(function (t) {
     var b = t[0] === "termine" ? active : 0;
@@ -338,6 +340,7 @@ function render() {
     var el = document.getElementById("s-" + t[0]);
     el.innerHTML = t[2] + t[1]; el.setAttribute("aria-selected", String(UI.tab === t[0]));
   });
+  saveView();
   var pane = document.getElementById("pane"), dpane = document.getElementById("dpane");
   var top = UI.stack[UI.stack.length - 1];
   if (wide.matches) {
@@ -481,6 +484,7 @@ function vItem(x, isWide) {
     if (same.length) h += '<label class="hint" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="f-all" checked> Preis für alle ' + (same.length + 1) + "</label>";
   }
   h += "</div>";
+  if (!UI.edit) h += '<div class="sect"><div class="group"><button class="cell link" data-act="less">Weniger anzeigen</button></div></div>';
   if (UI.edit) h += vProfil(x);
   var v = (x.verlauf || []).slice().reverse();
   if (v.length) h += '<div class="sect"><div class="sect-h"><span>Verlauf</span></div><div class="group"><div class="log">' + v.map(function (e) {
@@ -1023,12 +1027,21 @@ function openNameSheet(title, val, act) {
 var SYNC_KEY = "daro-inventar-sync";
 var SY = (function () { try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; } catch (e) { return {}; } })();
 SY.queue = SY.queue || [];
+// Die Adresse der Google-Brücke. Ohne Passwort kommt darüber niemand an die Daten.
+var APP_URL = "https://script.google.com/macros/s/AKfycbwnvwM8h72AFCm7aUNsCosL0eRtskoiOjX3qZTKkW14BPCrBY1JcVLH_QAXOvNsSQW0Gw/exec";
+SY.url = APP_URL;
 var SYS = { busy: false, pulling: false, err: "", started: false };
 var needRender = false;
 function sySave() { try { localStorage.setItem(SYNC_KEY, JSON.stringify(SY)); } catch (e) {} }
 var FIELDS = ["id", "kat", "bez", "herst", "modell", "laenge", "qs", "zustand", "preis", "paket", "notiz"];
 function slim(x) { var o = {}; FIELDS.forEach(function (f) { if (x[f] != null && x[f] !== "") o[f] = x[f]; }); return o; }
-function withQ(url) { return url + (url.indexOf("?") < 0 ? "?" : "&") + "_=" + Date.now(); }
+function api(body) {
+  return fetch(SY.url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) })
+    .then(function (r) { return r.json(); })
+    .then(function (res) { if (res && res.error === "login") loggedOut(); return res; });
+}
+// Schlüssel abgelaufen oder Passwort geändert: zurück zur Anmeldung, offene Änderungen bleiben gespeichert.
+function loggedOut() { if (!SY.token) return; SY.token = null; sySave(); closeLayer(); render(); }
 function kitText(k) {
   var t = typesInBestand();
   return k.entries.map(function (en) { var p = t.tk[en.k]; if (!p) return ""; var f = p[0]; return en.n + "× " + f.bez + (f.laenge != null ? " " + num(f.laenge) + " m" : ""); }).filter(Boolean).join(", ");
@@ -1040,7 +1053,7 @@ function snapOf() {
 }
 // Vergleicht den Stand mit dem letzten Abgleich und stellt nur die Unterschiede in die Warteschlange.
 function queueChanges() {
-  if (!SY.url) return;
+  if (!SY.token) return;
   var s = SY.snap || { it: {}, ev: "[]", kt: "[]", pr: "{}" }, ops = [], seen = {};
   items.forEach(function (x) {
     var j = JSON.stringify(slim(x)), o = s.it[x.id]; seen[x.id] = 1;
@@ -1058,14 +1071,13 @@ function queueChanges() {
 }
 function failText() { return navigator.onLine ? "Tabelle nicht erreichbar" : "Kein Internet"; }
 function flush() {
-  if (SYS.busy || !SY.url || !SY.queue.length) return Promise.resolve();
+  if (SYS.busy || !SY.token || !SY.queue.length) return Promise.resolve();
   SYS.busy = true;
   var batch = SY.queue.slice(0, 60);
-  return fetch(SY.url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ ops: batch }) })
-    .then(function (r) { return r.json(); })
+  return api({ token: SY.token, ops: batch })
     .then(function (res) {
       SYS.busy = false;
-      if (!res || !res.ok) { SYS.err = "Tabelle meldet einen Fehler"; syncHint(); return; }
+      if (!res || !res.ok) { if (res && res.error !== "login") { SYS.err = "Tabelle meldet einen Fehler"; syncHint(); } return; }
       SY.queue = SY.queue.slice(batch.length); sySave(); SYS.err = ""; syncHint();
       if (SY.queue.length) return flush();
     })
@@ -1073,13 +1085,15 @@ function flush() {
 }
 // Holt den Stand aus der Tabelle. Vorher geht alles Lokale hoch.
 function pull() {
-  if (!SY.url || SYS.pulling) return Promise.resolve(false);
+  if (!SY.token || SYS.pulling) return Promise.resolve(false);
   return flush().then(function () {
     if (SY.queue.length) return false;
     SYS.pulling = true;
-    return fetch(withQ(SY.url)).then(function (r) { return r.json(); }).then(function (d) {
+    return api({ token: SY.token, read: true }).then(function (d) {
       SYS.pulling = false;
+      if (d && d.error === "login") return false;
       if (!d || !Array.isArray(d.items)) throw new Error("x");
+      delete d.ok;
       if (SY.queue.length) return false;
       SYS.err = ""; SY.last = Date.now();
       var sig = JSON.stringify(d);
@@ -1101,12 +1115,12 @@ function softRender() {
   needRender = false; render();
 }
 function syncText() {
-  if (!SY.url || !SYS.err) return "";
+  if (!SY.token || !SYS.err) return "";
   return SYS.err + (SY.queue.length ? " · Änderungen werden nachgeholt" : "");
 }
 function syncHint() { var el = document.getElementById("sync-hint"); if (el) { var t = syncText(); el.textContent = t; el.style.display = t ? "" : "none"; } }
 function startSync() {
-  if (!SY.url || SYS.started) return;
+  if (!SY.token || SYS.started) return;
   SYS.started = true;
   pull();
   setInterval(function () { if (document.visibilityState === "visible") { if (needRender) softRender(); pull(); } }, 60000);
@@ -1115,39 +1129,48 @@ function startSync() {
   document.addEventListener("focusout", function () { setTimeout(function () { if (needRender) softRender(); }, 300); });
 }
 
-// ---------- Verbinden ----------
+// ---------- Anmelden ----------
 function vConnect() {
-  return '<div class="empty" style="padding-top:16vh;max-width:420px;margin:0 auto"><div style="font-size:28px;font-weight:700;color:var(--ink);margin-bottom:6px">Daro Inventar</div>' +
-    '<div style="margin-bottom:22px">Mit deiner Google Tabelle verbinden.</div>' +
-    '<input class="field" id="c-url" placeholder="Web-App-Link einfügen" autocomplete="off" inputmode="url">' +
-    '<div id="c-err"></div><br><button class="btn" data-act="connect" style="width:100%">Verbinden</button></div>';
+  return '<div class="empty" style="padding-top:16vh;max-width:420px;margin:0 auto"><div style="font-size:28px;font-weight:700;color:var(--ink);margin-bottom:22px">Daro Inventar</div>' +
+    '<input class="field" id="c-pw" type="password" placeholder="Passwort" autocomplete="current-password">' +
+    '<div id="c-err"></div><br><button class="btn" data-act="connect" style="width:100%">Anmelden</button>' +
+    (SY.queue.length ? '<div class="hint" style="padding:14px 0 0">' + SY.queue.length + " Änderungen warten auf die Anmeldung</div>" : "") + "</div>";
 }
 function connect() {
-  var el = document.getElementById("c-url"), url = (el ? el.value : "").trim(), err = document.getElementById("c-err");
-  if (!/^https:\/\/script\.google(usercontent)?\.com\/\S+/.test(url)) { err.innerHTML = '<div class="err">Der Link muss mit https://script.google.com/ anfangen.</div>'; return; }
+  var el = document.getElementById("c-pw"), pw = el ? el.value : "", err = document.getElementById("c-err");
+  if (!pw) { err.innerHTML = '<div class="err">Bitte Passwort eingeben.</div>'; return; }
   var btn = document.querySelector('[data-act="connect"]');
-  if (btn) { btn.disabled = true; btn.textContent = "Verbinde"; }
-  fetch(withQ(url)).then(function (r) { return r.json(); }).then(function (d) {
-    if (!d || !Array.isArray(d.items)) throw new Error("x");
-    var oldEv = DB.events, oldKits = DB.kits, oldProf = DB.profiles;
-    SY = { url: url, queue: [], sig: JSON.stringify(d), last: Date.now() };
-    DB = { items: d.items, events: d.events || [], kits: d.kits || [], profiles: d.profiles || {} };
-    items = DB.items; SY.snap = snapOf();
-    // Termine und Kits, die bisher nur auf diesem Gerät lagen, kommen mit in die Tabelle
-    if (!DB.events.length && oldEv && oldEv.length) DB.events = oldEv;
-    if (!DB.kits.length && oldKits && oldKits.length) DB.kits = oldKits;
-    DB.profiles = Object.assign({}, oldProf || {}, DB.profiles);
-    persist();
-    UI.tab = "bestand"; UI.stack = []; render(); startSync();
-    toast(items.length + " Stücke geladen");
-  }).catch(function () {
-    if (btn) { btn.disabled = false; btn.textContent = "Verbinden"; }
-    err.innerHTML = '<div class="err">Keine Verbindung. Link prüfen und ob die Web-App für "Jeder" freigegeben ist.</div>';
-  });
+  if (btn) { btn.disabled = true; btn.textContent = "Melde an"; }
+  var fail = function (t) { if (btn) { btn.disabled = false; btn.textContent = "Anmelden"; } err.innerHTML = '<div class="err">' + t + "</div>"; };
+  api({ login: true, pw: pw }).then(function (r) {
+    if (!r || !r.ok) {
+      var msg = { wrong: "Passwort falsch.", locked: "Zu viele Versuche. In 10 Minuten nochmal.", nopw: "In der Tabelle ist noch kein Passwort festgelegt." };
+      return fail(msg[r && r.error] || "Anmelden ging nicht.");
+    }
+    SY.token = r.token; sySave();
+    if (SY.snap) { render(); startSync(); pull(); return; }
+    // Erstes Mal auf diesem Gerät: Stand holen, lokale Termine und Kits mitnehmen
+    return api({ token: SY.token, read: true }).then(function (d) {
+      if (!d || !Array.isArray(d.items)) throw new Error("x");
+      delete d.ok;
+      var oldEv = DB.events, oldKits = DB.kits, oldProf = DB.profiles;
+      SY.sig = JSON.stringify(d); SY.last = Date.now();
+      DB = { items: d.items, events: d.events || [], kits: d.kits || [], profiles: d.profiles || {} };
+      items = DB.items; SY.snap = snapOf();
+      if (!DB.events.length && oldEv && oldEv.length) DB.events = oldEv;
+      if (!DB.kits.length && oldKits && oldKits.length) DB.kits = oldKits;
+      DB.profiles = Object.assign({}, oldProf || {}, DB.profiles);
+      persist();
+      render(); startSync();
+      toast(items.length + " Stücke geladen");
+    });
+  }).catch(function () { fail(navigator.onLine ? "Tabelle nicht erreichbar." : "Kein Internet."); });
 }
 function disconnect(b) {
-  if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = SY.queue.length ? SY.queue.length + " Änderungen gehen verloren. Nochmal tippen" : "Wirklich trennen? Nochmal tippen"; return; }
-  SY = { queue: [] }; sySave(); SYS.err = ""; closeLayer(); UI.stack = []; render();
+  if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = SY.queue.length ? SY.queue.length + " Änderungen noch nicht hochgeladen. Nochmal tippen" : "Wirklich abmelden? Nochmal tippen"; return; }
+  var t = SY.token; SY.token = null; sySave(); SYS.err = "";
+  api({ logout: true, token: t }).catch(function () {});
+  closeLayer(); UI.stack = []; render();
 }
 function syncNow() {
   toast("Gleiche ab");
@@ -1167,7 +1190,7 @@ function openSettings() {
     '<div class="sect" style="margin-top:6px"><div class="sect-h"><span>Google Tabelle</span></div><div class="group">' +
     kvRow("Status", SYS.err || "verbunden") + kvRow("Abgeglichen", whenText(SY.last)) + (SY.queue.length ? kvRow("Wartet", SY.queue.length) : "") +
     '<button class="cell link" data-act="sync-now">Jetzt abgleichen</button>' +
-    '<button class="cell link danger" data-act="disconnect">Verbindung trennen</button></div></div>' +
+    '<button class="cell link danger" data-act="disconnect">Abmelden</button></div></div>' +
     '<div class="sect"><div class="group"><button class="cell link" data-act="backup-save">Sicherung speichern</button></div></div>' +
     '<div class="sect"><div class="group">' + kvRow("Stücke", items.length) + kvRow("Termine", DB.events.length) + kvRow("Kits", DB.kits.length) + "</div></div></div></div>";
 }
@@ -1254,6 +1277,7 @@ document.addEventListener("click", function (e) {
   else if (a === "settings") openSettings();
   else if (a === "backup-save") saveBackup();
   else if (a === "more") { UI.more = true; render(); }
+  else if (a === "less") { UI.more = false; render(); }
   else if (a === "check-all") { UI.checkAll = !UI.checkAll; render(); }
   else if (a === "new") openNew();
   else if (a === "close") closeLayer();
@@ -1283,7 +1307,7 @@ document.addEventListener("keydown", function (e) {
   if (e.target.id === "kit-add" && e.key === "Enter") { var kb = document.querySelector('[data-act="kit-add"]'); if (kb) kb.click(); }
   if (e.target.id === "nm" && e.key === "Enter") { var sb = document.querySelector('[data-act^="save-kit"]'); if (sb) sb.click(); }
   if (e.target.id === "ev-add" && e.key === "Enter") { var btn = document.querySelector('[data-act="ev-add"]'); if (btn) btn.click(); }
-  if (e.target.id === "c-url" && e.key === "Enter") connect();
+  if (e.target.id === "c-pw" && e.key === "Enter") connect();
   if (e.key === "Escape") closeLayer();
 });
 wide.addEventListener("change", render);
