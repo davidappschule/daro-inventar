@@ -1134,7 +1134,7 @@ function vConnect() {
   return '<div class="empty" style="padding-top:16vh;max-width:420px;margin:0 auto"><div style="font-size:28px;font-weight:700;color:var(--ink);margin-bottom:22px">Daro Inventar</div>' +
     '<input class="field" id="c-pw" type="password" placeholder="Passwort" autocomplete="current-password">' +
     '<div id="c-err"></div><br><button class="btn" data-act="connect" style="width:100%">Anmelden</button>' +
-    (SY.queue.length ? '<div class="hint" style="padding:14px 0 0">' + SY.queue.length + " Änderungen warten auf die Anmeldung</div>" : "") + "</div>";
+    (SY.queue.length ? '<div class="hint" style="padding:14px 0 0">' + SY.queue.length + " Änderungen warten auf die Anmeldung</div>" : "") + '<div style="margin-top:28px;font-size:13px;color:var(--ink2)"><a href="https://darovt.de/impressum.html" style="color:inherit">Impressum</a> · <a href="https://darovt.de/datenschutz.html" style="color:inherit">Datenschutz</a></div>' + "</div>";
 }
 function connect() {
   var el = document.getElementById("c-pw"), pw = el ? el.value : "", err = document.getElementById("c-err");
