@@ -1,0 +1,1295 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f2f2f7">
+<title>Daro Inventar</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+/* System-UI wie native Apps: gruppierte Listen, Haarlinien, eine Akzentfarbe. Mobil: Tab-Leiste unten. Desktop: Seitenleiste, Liste und Detail nebeneinander. */
+:root{
+  --bg:#f2f2f7; --surface:#ffffff; --surface2:#f7f7fa; --line:#e3e3e8; --ink:#1c1c1e; --ink2:#6c6c72; --ink3:#a1a1a8;
+  --accent:#0a66d8; --accent-bg:#e7f0fc;
+  --ok:#1f7a34; --ok-bg:#e3f4e7; --warn:#b25c00; --warn-bg:#fdf0dc; --bad:#c4111e; --bad-bg:#fce6e7;
+  --input:#fff7d6; --input-ink:#7a5a00;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Google Sans Text",Roboto,"Segoe UI",system-ui,sans-serif;
+  --mono:"SF Mono",ui-monospace,"Roboto Mono",Menlo,Consolas,monospace;
+  --r:12px; color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#000000; --surface:#1c1c1e; --surface2:#2c2c2e; --line:#38383a; --ink:#f2f2f7; --ink2:#a1a1a8; --ink3:#6c6c72;
+  --accent:#4a9bff; --accent-bg:#13263f; --ok:#4cd36b; --ok-bg:#12301a; --warn:#ffb340; --warn-bg:#3a2a10; --bad:#ff5a5f; --bad-bg:#3d1517;
+  --input:#33300f; --input-ink:#f2d36b; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#000000; --surface:#1c1c1e; --surface2:#2c2c2e; --line:#38383a; --ink:#f2f2f7; --ink2:#a1a1a8; --ink3:#6c6c72;
+  --accent:#4a9bff; --accent-bg:#13263f; --ok:#4cd36b; --ok-bg:#12301a; --warn:#ffb340; --warn-bg:#3a2a10; --bad:#ff5a5f; --bad-bg:#3d1517;
+  --input:#33300f; --input-ink:#f2d36b; color-scheme:dark;}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.35;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.app{display:flex;min-height:100%}
+.side{display:none}
+.main{flex:1;min-width:0;display:flex}
+.pane{flex:1;min-width:0;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+.detailpane{display:none}
+/* Kopf */
+.nav{position:sticky;top:0;z-index:4;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:saturate(180%) blur(16px);-webkit-backdrop-filter:saturate(180%) blur(16px);padding:calc(10px + env(safe-area-inset-top)) 16px 8px}
+.navrow{display:flex;align-items:center;justify-content:space-between;min-height:32px;gap:8px}
+.navbtn{color:var(--accent);font-size:16px;display:inline-flex;align-items:center;gap:2px;padding:4px 0}
+.navbtn svg{width:22px;height:22px}
+.bigtitle{font-size:32px;font-weight:700;letter-spacing:-.02em;margin:4px 0 8px}
+.search{display:flex;align-items:center;gap:6px;background:var(--surface2);border-radius:10px;padding:0 10px;height:38px}
+.search svg{width:17px;height:17px;color:var(--ink3);flex:none}
+.search input{flex:1;min-width:0;border:0;background:transparent;outline:0;font-size:16px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:10px 0 2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border-radius:999px;padding:6px 12px;font-size:14px;font-weight:500;background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip .n{color:var(--ink2);margin-left:4px;font-variant-numeric:tabular-nums}
+.chip[aria-pressed="true"] .n{color:var(--bg);opacity:.7}
+/* Listen */
+.sect{padding:0 16px;margin-top:18px}
+.sect-h{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--ink2);text-transform:uppercase;letter-spacing:.04em;padding:0 4px 6px}
+.sect-h span:last-child{text-transform:none;letter-spacing:0;font-variant-numeric:tabular-nums}
+.group{background:var(--surface);border-radius:var(--r);overflow:hidden}
+.cell{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 14px;min-height:52px;position:relative}
+.cell+.cell::before,.cell+.kv::before,.kv+.kv::before,.kv+.cell::before{content:"";position:absolute;top:0;left:14px;right:0;border-top:1px solid var(--line)}
+button.cell:active{background:var(--surface2)}
+.cell .body{flex:1;min-width:0}
+.cell .t{font-size:16px;overflow:hidden;text-overflow:ellipsis}
+.cell .s{font-size:13px;color:var(--ink2);margin-top:2px;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}
+.cell .end{display:flex;align-items:center;gap:6px;color:var(--ink2);font-size:15px;font-variant-numeric:tabular-nums;flex:none}
+.chev{width:8px;height:14px;color:var(--ink3);flex:none}
+.idtag{font-family:var(--mono);font-size:13px;font-weight:600;color:var(--ink2);min-width:34px;font-variant-numeric:tabular-nums}
+.count{font-weight:600;color:var(--ink)}
+.tape{display:inline-flex;align-items:center;gap:4px}
+.tape i{display:inline-block;width:14px;height:8px;border-radius:2px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.d-funktioniert{background:var(--ok)}.d-teildefekt{background:var(--warn)}.d-defekt{background:var(--bad)}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;border-radius:6px;padding:2px 7px;white-space:nowrap}
+.t-funktioniert{background:var(--ok-bg);color:var(--ok)}.t-teildefekt{background:var(--warn-bg);color:var(--warn)}.t-defekt{background:var(--bad-bg);color:var(--bad)}
+.t-unterwegs{background:var(--accent-bg);color:var(--accent)}.t-np{background:var(--input);color:var(--input-ink)}.t-pruef{background:var(--surface2);color:var(--ink2)}
+.hint{font-size:13px;color:var(--ink2);padding:8px 18px 0}
+.empty{padding:48px 24px;text-align:center;color:var(--ink2)}
+/* Detail */
+.hero{padding:6px 20px 4px}
+.hero .num{font-family:var(--mono);font-size:15px;font-weight:600;color:var(--ink2);letter-spacing:.02em}
+.hero h1{font-size:26px;font-weight:700;letter-spacing:-.01em;margin:2px 0 6px;line-height:1.2}
+.hero .s{font-size:14px;color:var(--ink2);display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--surface2);border-radius:9px;padding:2px;gap:2px}
+.seg button{border-radius:7px;padding:8px 4px;font-size:14px;font-weight:500;color:var(--ink)}
+.seg button[aria-pressed="true"]{background:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.seg button[aria-pressed="true"].funktioniert{color:var(--ok)}.seg button[aria-pressed="true"].teildefekt{color:var(--warn)}.seg button[aria-pressed="true"].defekt{color:var(--bad)}.seg button[aria-pressed="true"].unterwegs{color:var(--accent)}
+.pad{padding:12px 14px;display:grid;gap:10px}
+.field{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:10px 12px;font-size:16px}
+textarea.field{resize:vertical;min-height:70px}
+.btn{display:inline-flex;align-items:center;justify-content:center;border-radius:10px;padding:11px 16px;font-weight:600;font-size:16px;background:var(--accent);color:#fff}
+.btn.sec{background:var(--surface2);color:var(--accent)}
+.btn.danger{background:var(--surface2);color:var(--bad)}
+.btn[disabled]{opacity:.4}
+.kv{display:flex;align-items:center;gap:12px;padding:0 14px;min-height:46px;position:relative}
+.kv .k{color:var(--ink);font-size:16px;flex:none;min-width:110px}
+.kv .v{flex:1;text-align:right;color:var(--ink2);font-size:16px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.kv input,.kv select{flex:1;min-width:0;text-align:right;border:0;background:transparent;color:var(--ink);font-size:16px;padding:12px 0;outline:0}
+.kv input.need{background:var(--input);border-radius:6px;padding:6px 8px}
+.kv .v.need{color:var(--input-ink)}
+.log{padding:4px 14px 10px}
+.log-i{display:grid;grid-template-columns:14px 1fr;gap:10px;padding:8px 0}
+.log-i .rail{position:relative;display:flex;justify-content:center}
+.log-i .rail::before{content:"";position:absolute;top:14px;bottom:-14px;width:1px;background:var(--line)}
+.log-i:last-child .rail::before{display:none}
+.log-i .rail .dot{margin-top:5px;background:var(--ink3)}
+.log-i .d{font-size:12px;color:var(--ink2)}
+.log-i .x{font-size:15px}
+/* Übersicht */
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 16px}
+.stat{background:var(--surface);border-radius:var(--r);padding:12px 14px;text-align:left;width:100%}
+.stat .k{font-size:13px;color:var(--ink2);display:flex;align-items:center;gap:6px}
+.stat .v{font-size:26px;font-weight:700;letter-spacing:-.01em;margin-top:4px;font-variant-numeric:tabular-nums}
+.stat.wide{grid-column:1/-1}
+.bar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--surface2);margin:10px 0 2px}
+.bar span{height:100%}
+.minibar{height:4px;border-radius:2px;background:var(--surface2);margin-top:6px;overflow:hidden}
+.minibar span{display:block;height:100%;background:var(--accent)}
+/* Tab-Leiste */
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:saturate(180%) blur(16px);-webkit-backdrop-filter:saturate(180%) blur(16px);border-top:1px solid var(--line);padding:6px 0 calc(6px + env(safe-area-inset-bottom))}
+.tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:500;color:var(--ink3)}
+.tabbar button svg{width:25px;height:25px}
+.tabbar button[aria-selected="true"]{color:var(--accent)}
+.badge{font-size:11px;background:var(--accent);color:#fff;border-radius:999px;padding:0 5px;margin-left:2px}
+/* Sheet */
+.sheet-bg{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:560px;max-height:94%;overflow:auto;border-radius:14px 14px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+@media (min-width:700px){.sheet-bg{align-items:center}.sheet{border-radius:14px}}
+.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;background:var(--ink);color:var(--bg);font-size:14px;font-weight:500;padding:9px 16px;border-radius:999px;box-shadow:0 4px 16px rgba(0,0,0,.2);white-space:nowrap}
+.proto{margin:18px 16px 0;padding:10px 14px;border-radius:var(--r);background:var(--surface);font-size:13px;color:var(--ink2);display:flex;gap:10px;align-items:center;justify-content:space-between}
+/* Desktop */
+@media (min-width:960px){
+  .side{display:flex;flex-direction:column;gap:2px;width:220px;flex:none;padding:18px 10px;border-right:1px solid var(--line);position:sticky;top:0;height:100vh}
+  .side .brand{font-weight:700;font-size:15px;padding:4px 10px 16px}
+  .side button{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;font-size:15px;color:var(--ink);text-align:left}
+  .side button svg{width:20px;height:20px;color:var(--ink2)}
+  .side button[aria-selected="true"]{background:var(--surface2);font-weight:600}
+  .side button[aria-selected="true"] svg{color:var(--accent)}
+  .tabbar{display:none}
+  .pane{padding-bottom:24px;max-width:520px;border-right:1px solid var(--line);height:100vh;overflow:auto}
+  .pane.full{max-width:none;border-right:0}
+  .detailpane{display:block;flex:1;min-width:0;height:100vh;overflow:auto;padding-bottom:24px}
+  .pane .nav,.detailpane .nav{top:0}
+  .pane.ondetail{display:block}
+  .toast{bottom:24px}
+  .cell.sel{background:var(--accent-bg)}
+}
+.rm{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;color:var(--ink3)}.rm svg{width:18px;height:18px}.rm:active{background:var(--surface2)}
+.err{background:var(--bad-bg);color:var(--bad);border-radius:10px;padding:10px 12px;font-size:14px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lbl{font-size:13px;color:var(--ink2);display:grid;gap:4px}
+.opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 14px;position:relative}
+.opt+.opt::before{content:"";position:absolute;top:0;left:14px;right:0;border-top:1px solid var(--line)}
+.opt[disabled]{opacity:.45;cursor:not-allowed}
+.pl{padding:8px 20px 24px;background:#fff;color:#111;margin:0 12px 16px;border-radius:12px}
+.pl-h{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #111;padding:14px 0 10px}
+.pl-k{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#555}
+.pl h2{margin:2px 0;font-size:24px}
+.pl-s{font-size:13px;color:#444}
+.pl-n{font-size:28px;font-weight:700;text-align:right;line-height:1}.pl-n span{display:block;font-size:11px;font-weight:500;color:#555}
+.pl-warn{margin-top:10px;border:1.5px solid #c4111e;color:#c4111e;border-radius:6px;padding:8px 10px;font-size:13px;font-weight:600}
+.pl-cat{margin-top:16px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid #999;padding-bottom:3px}
+.pl-t{width:100%;border-collapse:collapse;font-size:14px}
+.pl-t td{padding:6px 4px;border-bottom:1px solid #ddd;vertical-align:top}
+.pl-box{width:22px;font-size:17px}.pl-q{width:46px;font-family:var(--mono);font-weight:600}.pl-d{font-size:12px;color:#555}.pl-z{width:80px;font-size:12px;color:#c4111e;text-align:right}
+.pl-foot{margin-top:22px;font-size:12px;color:#444}
+@media print{
+  @page{size:A4;margin:14mm}
+  body{background:#fff}
+  .app,.tabbar,.no-print,.toast{display:none!important}
+  .sheet-bg{position:static;background:none;display:block}
+  .sheet{max-height:none;overflow:visible;border-radius:0;max-width:none!important;background:#fff;padding:0}
+  .pl{margin:0;padding:0}
+  .pl-t tr{break-inside:avoid}
+}
+
+.tag{background:none!important;padding:0;font-weight:500}
+.sect-h{text-transform:none;letter-spacing:0;font-size:13px;font-weight:500}
+.cell.link{color:var(--accent);font-size:16px;min-height:46px;justify-content:flex-start}
+.cell.link.danger{color:var(--bad)}
+.kv .v.bad{color:var(--bad);font-weight:600}
+.inrow{display:flex;align-items:center;gap:8px;padding:0 14px;min-height:48px}
+.inrow input{flex:1;min-width:0;border:0;background:transparent;outline:0;font-size:16px;padding:12px 0}
+.inrow .navbtn svg{width:22px;height:22px}
+.inrow+.cell::before{content:"";position:absolute;top:0;left:14px;right:0;border-top:1px solid var(--line)}
+.err{margin:8px 0 0;font-size:13px;padding:8px 10px}
+.hero .num{font-family:var(--font);font-size:14px;font-weight:500}
+.idtag{color:var(--ink3)}
+.stat .k .dot,.legend .dot{display:none}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="side" aria-label="Bereiche">
+    <div class="brand">Daro Events · Inventar</div>
+    <button data-tab="bestand" id="s-bestand"></button>
+    <button data-tab="termine" id="s-termine"></button>
+    <button data-tab="kits" id="s-kits"></button>
+  </nav>
+  <div class="main">
+    <section class="pane" id="pane"></section>
+    <section class="detailpane" id="dpane"></section>
+  </div>
+</div>
+<nav class="tabbar" aria-label="Bereiche" id="tabbar"></nav>
+<div id="layer"></div>
+<script>
+var SEED = null;
+var CATS = ["Ton","Licht und Effekte","Nebel","DJ","Netzwerk und Kleinteile","Audio und Video Kabel","XLR und DMX","Stromverteilung","PowerCon und Strom für Lampen","Rigging und Zubehör"];
+var FARB_CATS = ["XLR und DMX","Stromverteilung","PowerCon und Strom für Lampen"];
+var FARBEN = [["blau",10,"#2f6fd0"],["grün",5,"#2f9a45"],["rot",6,"#d33030"],["gelb",2,"#f2c500"],["weiß",3,"#ffffff"],["schwarz",1.5,"#111111"],["grün-gelb",1,"linear-gradient(90deg,#2f9a45 50%,#f2c500 50%)"]];
+var ZUST = ["funktioniert","teildefekt","defekt"];
+var KEY = "daro-inventar";
+var IC = {
+  box:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/></svg>',
+  truck:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M2.5 6h11v10h-11zM13.5 9.5h4l3 3.2V16h-7"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>',
+  chart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/></svg>',
+  search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>',
+  back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  chev:'<svg class="chev" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 1l6 6-6 6"/></svg>',
+  plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>'
+};
+IC.cal = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg>';
+IC.x = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>';
+IC.gear = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+IC.kit = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8.5 7V5a1.5 1.5 0 0 1 1.5-1.5h4A1.5 1.5 0 0 1 15.5 5v2M3 12.5h18M10.5 12.5v2h3v-2"/></svg>';
+var TABS = [["bestand","Bestand",IC.box],["termine","Termine",IC.cal],["kits","Kits",IC.kit]];
+
+// ---------- Daten ----------
+var DB = load();
+var items = DB.items;
+function load() {
+  try { var s = localStorage.getItem(KEY); if (s) { var d = JSON.parse(s); if (d && d.items) return d; } } catch (e) {}
+  return { items: [], events: [], kits: [], profiles: {} };
+}
+DB.events = DB.events || []; DB.kits = DB.kits || []; DB.profiles = DB.profiles || {};
+function saveLocal() { DB.items = items; try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) {} }
+function persist() { saveLocal(); queueChanges(); }
+function byId(id) { for (var i = 0; i < items.length; i++) if (items[i].id === id) return items[i]; return null; }
+function evById(id) { for (var i = 0; i < DB.events.length; i++) if (DB.events[i].id === id) return DB.events[i]; return null; }
+function pad(n) { return String(n).padStart(3, "0"); }
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+var eur = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
+function money(v) { return eur.format(v || 0); }
+function num(v) { return v == null || v === "" ? "" : String(v).replace(".", ","); }
+function parseNum(s) { s = String(s || "").trim().replace(",", "."); if (!s) return null; var n = Number(s); return isNaN(n) ? NaN : n; }
+function hasPrice(x) { return x.preis != null && x.preis !== ""; }
+function pruef(x) { return /prüfen|nachmessen/i.test(x.notiz || ""); }
+function problem(x) { return x.zustand !== "funktioniert"; }
+function todayIso() { var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function dt(iso) { var p = String(iso).split("-"); return p.length === 3 ? p[2] + "." + p[1] + "." + p[0] : iso; }
+function dShort(iso) { var p = String(iso).split("-"); return p.length === 3 ? p[2] + "." + p[1] + "." : iso; }
+function range(e) { return e.von === e.bis ? dt(e.von) : (e.von.slice(0, 4) === e.bis.slice(0, 4) ? dShort(e.von) : dt(e.von)) + " bis " + dt(e.bis); }
+function farbe(x) {
+  if (FARB_CATS.indexOf(x.kat) < 0 || x.laenge == null) return null;
+  for (var i = 0; i < FARBEN.length; i++) if (Number(x.laenge) === FARBEN[i][1]) return FARBEN[i];
+  return null;
+}
+function typKey(x) { return [x.kat, x.bez, x.herst || "", x.modell || "", x.laenge == null ? "" : x.laenge, x.qs == null ? "" : x.qs].join("|"); }
+function sub(x) {
+  var p = [];
+  var hm = [x.herst, x.modell].filter(Boolean).join(" ");
+  if (hm) p.push(esc(hm));
+  if (x.laenge != null) p.push(num(x.laenge) + " m");
+  if (x.qs != null) p.push(num(x.qs) + " mm²");
+  var f = farbe(x);
+  if (f) p.push('<span class="tape"><i style="background:' + f[2] + '"></i>' + f[0] + "</span>");
+  return p.map(function (s) { return "<span>" + s + "</span>"; }).join("");
+}
+function log(x, text) { x.verlauf = x.verlauf || []; x.verlauf.push({ d: todayIso(), ts: Date.now(), t: text, z: x.zustand }); }
+
+// ---------- Veranstaltungen und Buchungen ----------
+function overlap(a, b) { return a.von <= b.bis && b.von <= a.bis; }
+function evStatus(e) { var t = todayIso(); return e.bis < t ? "vorbei" : e.von > t ? "geplant" : "läuft"; }
+function eventsOf(id) { return DB.events.filter(function (e) { return e.items.indexOf(id) >= 0; }).sort(function (a, b) { return a.von < b.von ? -1 : 1; }); }
+function nowEvent(x) { var t = todayIso(); return eventsOf(x.id).filter(function (e) { return e.von <= t && t <= e.bis; })[0] || null; }
+function unterwegs(x) { return !!nowEvent(x); }
+function conflictFor(id, span, exceptEvId) {
+  return DB.events.filter(function (e) { return e.id !== exceptEvId && e.items.indexOf(id) >= 0 && overlap(e, span); })[0] || null;
+}
+function parseIds(s) {
+  var out = [], bad = [];
+  String(s).replace(/[–—]/g, "-").split(/[\s,;]+/).forEach(function (p) {
+    if (!p) return;
+    var m = p.match(/^(\d+)(?:-(\d+))?$/);
+    if (!m) { bad.push(p); return; }
+    var a = Number(m[1]), b = m[2] ? Number(m[2]) : a;
+    if (b < a) { var t = a; a = b; b = t; }
+    if (b - a > 300) { bad.push(p); return; }
+    for (var i = a; i <= b; i++) out.push(i);
+  });
+  return { ids: out, bad: bad };
+}
+// Fügt Stücke einer Veranstaltung hinzu. Gibt zurück, was geklappt hat und was nicht.
+function addToEvent(e, ids) {
+  var ok = [], blocked = [], missing = [], dup = [];
+  ids.forEach(function (id) {
+    var x = byId(id);
+    if (!x) { missing.push(id); return; }
+    if (e.items.indexOf(id) >= 0) { dup.push(id); return; }
+    var c = conflictFor(id, e, e.id);
+    if (c) { blocked.push({ id: id, ev: c }); return; }
+    e.items.push(id); ok.push(id);
+    log(x, "Gebucht für " + e.name + " (" + range(e) + ")");
+  });
+  e.items.sort(function (a, b) { return a - b; });
+  return { ok: ok, blocked: blocked, missing: missing, dup: dup };
+}
+function resultText(r) {
+  var parts = [];
+  if (r.ok.length) parts.push(r.ok.length + " gebucht");
+  if (r.dup.length) parts.push(r.dup.length + " schon drin");
+  if (r.missing.length) parts.push(r.missing.map(pad).join(", ") + " gibt es nicht");
+  return parts.join(", ");
+}
+function blockedHtml(r) {
+  if (!r.blocked.length) return "";
+  return '<div class="err">Belegt: ' + r.blocked.map(function (b) {
+    return pad(b.id) + " (" + esc(b.ev.name) + ")";
+  }).join(", ") + "</div>";
+}
+
+// ---------- Zustand der Oberfläche ----------
+var UI = { evOpen: {}, tab: "bestand", filter: null, q: "", stack: [], edit: false, msg: "" };
+var wide = window.matchMedia("(min-width:960px)");
+
+function render() {
+  if (!SY.url) { document.getElementById("pane").innerHTML = vConnect(); document.getElementById("dpane").innerHTML = ""; document.getElementById("tabbar").innerHTML = ""; return; }
+  var active = DB.events.filter(function (e) { return evStatus(e) !== "vorbei"; }).length;
+  document.getElementById("tabbar").innerHTML = TABS.map(function (t) {
+    var b = t[0] === "termine" ? active : 0;
+    return '<button role="tab" data-tab="' + t[0] + '" aria-selected="' + (UI.tab === t[0]) + '">' + t[2] + "<span>" + t[1] + (b ? '<span class="badge">' + b + "</span>" : "") + "</span></button>";
+  }).join("");
+  TABS.forEach(function (t) {
+    var el = document.getElementById("s-" + t[0]);
+    el.innerHTML = t[2] + t[1]; el.setAttribute("aria-selected", String(UI.tab === t[0]));
+  });
+  var pane = document.getElementById("pane"), dpane = document.getElementById("dpane");
+  var top = UI.stack[UI.stack.length - 1];
+  if (wide.matches) {
+    pane.className = "pane";
+    pane.innerHTML = listView();
+    dpane.innerHTML = top ? stackView(top, true) : '<div class="empty">' + (UI.tab === "termine" ? "Veranstaltung links auswählen." : UI.tab === "kits" ? "Kit links auswählen." : "Stück oder Gruppe links auswählen.") + "</div>";
+  } else {
+    pane.className = "pane";
+    pane.innerHTML = top ? stackView(top, false) : listView();
+  }
+}
+function listView() {
+  if (UI.tab === "bestand") return vBestand();
+  if (UI.tab === "termine") return vTermine();
+  return vKits();
+}
+function stackView(top, isWide) {
+  if (top.type === "item") return vItem(byId(top.id), isWide);
+  if (top.type === "group") return vGroup(top.key, isWide);
+  if (top.type === "event") return vEvent(evById(top.id), isWide);
+  if (top.type === "kit") return vKit(kitById(top.id), isWide);
+  return "";
+}
+function backBtn(isWide) {
+  if (isWide && UI.stack.length < 2) return "<span></span>";
+  var prev = UI.stack.length > 1 ? "Zurück" : TABS.filter(function (t) { return t[0] === UI.tab; })[0][1];
+  return '<button class="navbtn" data-act="back">' + IC.back + esc(prev) + "</button>";
+}
+function kvRow(k, v, raw) { return '<div class="kv"><span class="k">' + esc(k) + '</span><span class="v">' + (raw ? v : esc(v)) + "</span></div>"; }
+
+// ---------- Bestand ----------
+function filterFn(x) {
+  if (UI.filter === "probleme" && !(problem(x) || pruef(x))) return false;
+  if (UI.filter === "unterwegs" && !unterwegs(x)) return false;
+  var q = UI.q.trim().toLowerCase();
+  if (!q) return true;
+  if (/^\d+$/.test(q)) return x.id === Number(q);
+  var hay = [pad(x.id), x.kat, x.bez, x.herst, x.modell, num(x.laenge) + " m", x.notiz, (farbe(x) || [""])[0]].join(" ").toLowerCase();
+  return q.split(/\s+/).every(function (w) { return hay.indexOf(w) >= 0; });
+}
+function vBestand() {
+  var n = { alle: items.length, probleme: items.filter(function (x) { return problem(x) || pruef(x); }).length, unterwegs: items.filter(unterwegs).length };
+  var h = '<div class="nav"><div class="navrow"><button class="navbtn" data-act="settings" aria-label="Einstellungen">' + IC.gear + '</button><button class="navbtn" data-act="new" aria-label="Neues Stück">' + IC.plus + "</button></div>" +
+    '<div class="bigtitle">Bestand</div>' + '<div id="sync-hint" class="hint" style="padding:0 2px 8px;color:var(--warn)' + (syncText() ? "" : ";display:none") + '">' + esc(syncText()) + "</div>" +
+    '<label class="search">' + IC.search + '<input id="q" type="search" inputmode="search" placeholder="Nummer oder Begriff" value="' + esc(UI.q) + '" autocomplete="off"></label>' +
+    '<div class="chips">' + [["alle", "Alle"], ["probleme", "Probleme"], ["unterwegs", "Unterwegs"]].map(function (c) {
+      return '<button class="chip" data-act="filter" data-f="' + c[0] + '" aria-pressed="' + (UI.filter === c[0]) + '">' + c[1] + '<span class="n">' + n[c[0]] + "</span></button>";
+    }).join("") + "</div></div>";
+  var q = UI.q.trim();
+  if (!q && !UI.filter) return h;
+  var list = items.filter(filterFn);
+  if (/^\d+$/.test(q)) {
+    var hit = byId(Number(q));
+    return h + '<div class="sect"><div class="group">' + (hit ? itemCell(hit) : '<div class="cell"><div class="body"><div class="t">Nr. ' + esc(pad(q)) + " gibt es nicht</div></div></div>") + "</div></div>";
+  }
+  if (!list.length) return h + '<div class="empty">Nichts gefunden.</div>';
+  var flat = q || UI.filter !== "alle";
+  if (!list.length) return h + '<div class="empty">Nichts</div>';
+  var groups = {};
+  list.forEach(function (x) { (groups[x.kat] = groups[x.kat] || []).push(x); });
+  CATS.concat(Object.keys(groups).filter(function (k) { return CATS.indexOf(k) < 0; })).forEach(function (cat) {
+    var g = groups[cat]; if (!g) return;
+    h += '<div class="sect"><div class="sect-h"><span>' + esc(cat) + "</span><span>" + g.length + '</span></div><div class="group">';
+    if (flat) g.forEach(function (x) { h += itemCell(x); });
+    else {
+      var order = [], tk = {};
+      g.forEach(function (x) { var k = typKey(x); if (!tk[k]) { tk[k] = []; order.push(k); } tk[k].push(x); });
+      order.forEach(function (k) { h += tk[k].length === 1 ? itemCell(tk[k][0]) : groupCell(k, tk[k]); });
+    }
+    h += "</div></div>";
+  });
+  return h;
+}
+function selCls(type, val) {
+  var top = UI.stack[0];
+  return wide.matches && top && top.type === type && (top.id === val || top.key === val) ? " sel" : "";
+}
+function statusTags(x) {
+  var t = "";
+  if (x.zustand !== "funktioniert") t += '<span class="dot d-' + x.zustand + '" title="' + x.zustand + '"></span>';
+  if (unterwegs(x)) t += '<span class="dot" style="background:var(--accent)" title="unterwegs"></span>';
+  return t;
+}
+function itemCell(x, extraEnd) {
+  return '<button class="cell' + selCls("item", x.id) + '" data-act="item" data-id="' + x.id + '"><span class="idtag">' + pad(x.id) + '</span><span class="body"><div class="t">' + esc(x.bez) + '</div><div class="s">' + sub(x) + "</div></span>" +
+    '<span class="end">' + statusTags(x) + (extraEnd || IC.chev) + "</span></button>";
+}
+function groupCell(k, p) {
+  var bad = p.filter(problem).length, uw = p.filter(unterwegs).length;
+  var tags = (bad ? '<span class="dot d-' + (p.some(function (x) { return x.zustand === "defekt"; }) ? "defekt" : "teildefekt") + '"></span>' : "") + (uw ? '<span class="dot" style="background:var(--accent)"></span>' : "");
+  return '<button class="cell' + selCls("group", k) + '" data-act="group" data-k="' + esc(k) + '"><span class="idtag count">' + p.length + '×</span><span class="body"><div class="t">' + esc(p[0].bez) + '</div><div class="s">' + sub(p[0]) + "</div></span>" +
+    '<span class="end">' + tags + IC.chev + "</span></button>";
+}
+function vGroup(k, isWide) {
+  var p = items.filter(function (x) { return typKey(x) === k; });
+  if (!p.length) { UI.stack.pop(); return listView(); }
+  var f = p[0];
+  var h = '<div class="nav"><div class="navrow">' + backBtn(isWide) + "<span></span></div></div>" +
+    '<div class="hero"><div class="num" style="font-family:var(--font)">' + p.length + " Stück · " + esc(f.kat) + "</div><h1>" + esc(f.bez) + '</h1><div class="s">' + sub(f) + "</div></div>";
+  h += '<div class="sect"><div class="sect-h"><span>Stücke</span></div><div class="group">' + p.map(function (x) {
+    var ne = nowEvent(x), next = eventsOf(x.id).filter(function (e) { return evStatus(e) === "geplant"; })[0];
+    var line = [ne ? ne.name : "", !ne && next ? "ab " + dShort(next.von) + " " + next.name : "", x.notiz].filter(Boolean).join(" · ");
+    return '<button class="cell" data-act="item" data-id="' + x.id + '"><span class="idtag">' + pad(x.id) + '</span><span class="body"><div class="t"><span class="dot d-' + x.zustand + '"></span> ' + x.zustand + "</div>" + (line ? '<div class="s">' + esc(line) + "</div>" : "") + '</span><span class="end">' + (ne ? '<span class="dot" style="background:var(--accent)"></span>' : "") + IC.chev + "</span></button>";
+  }).join("") + "</div></div>";
+  return h;
+}
+
+// ---------- Stück ----------
+function vItem(x, isWide) {
+  if (!x) { UI.stack.pop(); return listView(); }
+  var h = '<div class="nav"><div class="navrow">' + backBtn(isWide) + '<button class="navbtn" data-act="edit">' + (UI.edit ? "<b>Fertig</b>" : "Bearbeiten") + "</button></div></div>";
+  var fb = farbe(x), ne = nowEvent(x);
+  var short = x.laenge != null ? "<span>" + num(x.laenge) + " m</span>" + (fb ? '<span class="tape"><i style="background:' + fb[2] + '"></i>' + fb[0] + "</span>" : "") : "";
+  h += '<div class="hero"><div class="num">' + pad(x.id) + "</div><h1>" + esc(x.bez) + "</h1>" + (short ? '<div class="s">' + short + "</div>" : "") + "</div>";
+  h += '<div class="sect"><div class="seg" role="group" aria-label="Zustand">' + ZUST.map(function (z) {
+    return '<button class="' + z + '" data-act="zustand" data-z="' + z + '" aria-pressed="' + (x.zustand === z) + '">' + z + "</button>";
+  }).join("") + "</div></div>";
+  var evs = eventsOf(x.id).filter(function (e) { return evStatus(e) !== "vorbei"; });
+  h += '<div class="sect"><div class="group">' + (evs.length ? "" : '<div class="kv"><span class="k">Frei</span><span class="v"></span></div>') +
+    evs.map(function (e) {
+      return '<button class="cell" data-act="event" data-id="' + e.id + '"><span class="body"><div class="t">' + esc(e.name) + '</div></span><span class="end">' + (evStatus(e) === "läuft" ? '<span class="dot" style="background:var(--accent)"></span>' : "") + range(e) + IC.chev + "</span></button>";
+    }).join("") + '<button class="cell link" data-act="book">Buchen</button></div></div>';
+  h += '<div class="sect"><div class="group"><div class="inrow"><input id="f-note" placeholder="Was ist passiert?" autocomplete="off"><button class="navbtn" data-act="note">Eintragen</button></div></div></div>';
+  var f = farbe(x);
+  var rows = [
+    ["Kategorie", "kat", x.kat, "select"], ["Bezeichnung", "bez", x.bez], ["Hersteller", "herst", x.herst], ["Modell", "modell", x.modell],
+    ["Länge (m)", "laenge", num(x.laenge), "num"], ["Querschnitt (mm²)", "qs", num(x.qs), "num"],
+    ["Preis", "preis", hasPrice(x) ? (UI.edit ? num(x.preis) : money(x.preis)) : "", "num"], ["Notiz", "notiz", x.notiz]
+  ];
+  if (!UI.edit && !UI.more) return h + '<div class="sect"><div class="group"><button class="cell link" data-act="more">Mehr anzeigen</button></div></div>';
+  h += '<div class="sect"><div class="sect-h"><span>Details</span></div><div class="group">' + rows.map(function (r) {
+    if (UI.edit) {
+      if (r[3] === "select") return '<label class="kv"><span class="k">' + r[0] + '</span><select data-f="' + r[1] + '">' + CATS.map(function (c) { return "<option" + (c === r[2] ? " selected" : "") + ">" + esc(c) + "</option>"; }).join("") + "</select></label>";
+      return '<label class="kv"><span class="k">' + r[0] + '</span><input data-f="' + r[1] + '" value="' + esc(r[2]) + '"' + (r[3] === "num" ? ' inputmode="decimal"' : "") + "></label>";
+    }
+    if (r[2] == null || r[2] === "") return "";
+    return kvRow(r[0], r[2]);
+  }).join("") + (f && !UI.edit ? kvRow("Isolierband", '<span class="tape"><i style="background:' + f[2] + '"></i>' + f[0] + "</span>", true) : "") + "</div>";
+  if (UI.edit) {
+    var same = items.filter(function (y) { return y.id !== x.id && typKey(y) === typKey(x); });
+    if (same.length) h += '<label class="hint" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="f-all" checked> Preis für alle ' + (same.length + 1) + "</label>";
+  }
+  h += "</div>";
+  if (UI.edit) h += vProfil(x);
+  var v = (x.verlauf || []).slice().reverse();
+  if (v.length) h += '<div class="sect"><div class="sect-h"><span>Verlauf</span></div><div class="group"><div class="log">' + v.map(function (e) {
+    return '<div class="log-i"><div class="rail"><span class="dot"></span></div><div><div class="d">' + dt(e.d) + '</div><div class="x">' + esc(e.t) + "</div></div></div>";
+  }).join("") + "</div></div></div>";
+  if (UI.edit) h += '<div class="sect"><div class="group"><button class="cell link danger" data-act="del">Stück löschen</button></div><div id="delbox"></div></div>';
+  return h;
+}
+
+function saveEdit(x) {
+  var old = JSON.stringify(x), oldKey = typKey(x), oldPrice = hasPrice(x) ? x.preis : null, bad = false;
+  document.querySelectorAll("[data-f]").forEach(function (el) {
+    var f = el.dataset.f, v = el.value.trim();
+    if (["laenge", "qs", "preis"].indexOf(f) >= 0) { v = parseNum(v); if (typeof v === "number" && isNaN(v)) { bad = true; return; } }
+    if (v === "" || v == null) delete x[f]; else x[f] = v;
+  });
+  if (bad) { toast("Zahlen bitte so: 7,90"); return false; }
+  if (!x.bez) x.bez = "Ohne Namen";
+  var newPrice = hasPrice(x) ? x.preis : null, all = document.getElementById("f-all");
+  if (newPrice !== oldPrice && all && all.checked) items.forEach(function (y) { if (y.id !== x.id && typKey(y) === oldKey) { if (newPrice == null) delete y.preis; else y.preis = newPrice; } });
+  if (JSON.stringify(x) !== old) { log(x, "Details bearbeitet"); persist(); toast("Gespeichert"); }
+  return true;
+}
+
+// ---------- Veranstaltungen ----------
+function vTermine() {
+  var h = '<div class="nav"><div class="navrow"><span></span><button class="navbtn" data-act="new-ev" aria-label="Neue Veranstaltung">' + IC.plus + '</button></div><div class="bigtitle">Termine</div></div>';
+  if (!DB.events.length) return h + '<div class="empty">Keine Termine<br><br><button class="btn" data-act="new-ev">Termin anlegen</button></div>';
+  var sorted = DB.events.slice().sort(function (a, b) { return a.von < b.von ? -1 : a.von > b.von ? 1 : 0; });
+  [["läuft", "Läuft gerade"], ["geplant", "Geplant"], ["vorbei", "Vorbei"]].forEach(function (g) {
+    var l = sorted.filter(function (e) { return evStatus(e) === g[0]; });
+    if (g[0] === "vorbei") l.reverse();
+    if (!l.length) return;
+    h += '<div class="sect"><div class="sect-h"><span>' + g[1] + "</span><span>" + l.length + '</span></div><div class="group">' + l.map(evCell).join("") + "</div></div>";
+  });
+  return h;
+}
+function evCell(e) {
+  var bad = e.items.filter(function (id) { var x = byId(id); return x && problem(x); }).length;
+  return '<button class="cell' + selCls("event", e.id) + '" data-act="event" data-id="' + e.id + '"><span class="body"><div class="t">' + esc(e.name) + '</div><div class="s"><span>' + range(e) + "</span><span>" + e.items.length + " Stück</span></div></span>" +
+    '<span class="end">' + (bad ? '<span class="dot d-teildefekt"></span>' : "") + (evStatus(e) === "läuft" ? '<span class="dot" style="background:var(--accent)"></span>' : "") + IC.chev + "</span></button>";
+}
+function paketNames() { var s = {}; items.forEach(function (x) { if (x.paket) s[x.paket] = (s[x.paket] || 0) + 1; }); return Object.keys(s).sort().map(function (k) { return [k, s[k]]; }); }
+function vEvent(e, isWide) {
+  if (!e) { UI.stack.pop(); return listView(); }
+  var h = '<div class="nav"><div class="navrow">' + backBtn(isWide) + '<span style="display:flex;gap:16px">' + (e.items.length ? '<button class="navbtn" data-act="print-ev">Packliste</button>' : "") + '<button class="navbtn" data-act="edit-ev">Bearbeiten</button></span></div></div>';
+  h += '<div class="hero"><div class="num" style="font-family:var(--font)">' + range(e) + (evStatus(e) === "läuft" ? " · läuft" : "") + "</div><h1>" + esc(e.name) + '</h1><div class="s"><span>' + e.items.length + " Stück</span></div></div>";
+  h += addBox("ev", DB.kits.length);
+  h += checkHtml(bedarf(eventList(e)), "ev", eventList(e));
+  if (e.items.length) {
+    var by = {};
+    e.items.forEach(function (id) { var x = byId(id); if (x) (by[x.kat] = by[x.kat] || []).push(x); });
+    CATS.concat(Object.keys(by).filter(function (k) { return CATS.indexOf(k) < 0; })).forEach(function (cat) {
+      if (!by[cat]) return;
+      var order = [], tk = {};
+      by[cat].forEach(function (x) { var k = typKey(x); if (!tk[k]) { tk[k] = []; order.push(k); } tk[k].push(x); });
+      h += '<div class="sect"><div class="sect-h"><span>' + esc(cat) + '</span></div><div class="group">' + order.map(function (k) {
+        var p = tk[k], f = p[0], open = UI.evOpen[k], bad = p.some(problem);
+        var r = '<button class="cell" data-act="ev-open" data-k="' + esc(k) + '"><span class="idtag count">' + p.length + '×</span><span class="body"><div class="t">' + (bad ? '<span class="dot d-teildefekt"></span> ' : "") + esc(f.bez) + '</div><div class="s">' + sub(f) + '</div></span><span class="end"><span style="display:inline-block;transform:rotate(' + (open ? 90 : 0) + 'deg)">' + IC.chev + "</span></span></button>";
+        if (open) r += p.map(function (x) {
+          return '<div class="cell" style="padding-left:58px;min-height:44px;padding-right:6px"><button class="body" style="text-align:left" data-act="item" data-id="' + x.id + '"><span class="idtag" style="color:var(--ink)">' + pad(x.id) + "</span>" + (x.zustand !== "funktioniert" ? ' <span class="dot d-' + x.zustand + '"></span> <span class="s" style="display:inline">' + x.zustand + "</span>" : "") + '</button><button class="rm" data-act="ev-rm" data-id="' + x.id + '" aria-label="' + pad(x.id) + ' entfernen">' + IC.x + "</button></div>";
+        }).join("");
+        return r;
+      }).join("") + "</div></div>";
+    });
+  }
+  return h;
+}
+function addBox(scope, kits) {
+  var h = '<div class="sect"><div class="group"><div class="inrow"><input id="' + scope + '-add" inputmode="text" placeholder="Nummern hinzufügen, z. B. 114-117" autocomplete="off"><button class="navbtn" data-act="' + scope + '-add" aria-label="Hinzufügen">' + IC.plus + "</button></div>" +
+    '<button class="cell link" data-act="' + scope + '-pick">Aus Liste wählen</button>' +
+    (scope === "ev" && kits ? '<button class="cell link" data-act="ev-kitmenu">Kit hinzufügen</button>' : "") + "</div>" + (UI.msg || "") + "</div>";
+  UI.msg = "";
+  return h;
+}
+
+function openEventForm(e, bookId) {
+  var t = todayIso();
+  var isNew = !e;
+  e = e || { name: "", von: t, bis: t };
+  var others = "";
+  if (bookId) {
+    var list = DB.events.filter(function (v) { return evStatus(v) !== "vorbei"; }).sort(function (a, b) { return a.von < b.von ? -1 : 1; });
+    if (list.length) others = '<div class="sect"><div class="sect-h"><span>Bestehender Termin</span></div><div class="group">' + list.map(function (v) {
+      var inIt = v.items.indexOf(bookId) >= 0, c = inIt ? null : conflictFor(bookId, v, v.id);
+      var why = inIt ? "schon gebucht" : c ? "belegt durch " + c.name : "";
+      return '<button class="opt" data-act="book-into" data-ev="' + v.id + '"' + (why ? " disabled" : "") + '><span class="body" style="flex:1"><div class="t">' + esc(v.name) + '</div><div class="s" style="font-size:13px;color:var(--ink2)">' + range(v) + (why ? " · " + esc(why.replace("belegt durch ", "belegt: ")) : "") + "</div></span>" + (why ? "" : IC.chev) + "</button>";
+    }).join("") + '</div></div><div class="sect"><div class="sect-h"><span>Neuer Termin</span></div></div>';
+  }
+  document.getElementById("layer").innerHTML = '<div class="sheet-bg" data-act="close-bg"><div class="sheet" role="dialog" aria-modal="true" aria-label="Veranstaltung">' +
+    '<div class="nav" style="position:static"><div class="navrow"><button class="navbtn" data-act="close">Abbrechen</button><b>' + (bookId ? pad(bookId) + " buchen" : isNew ? "Neuer Termin" : "Termin") + '</b><button class="navbtn" data-act="save-ev" data-id="' + (isNew ? "" : e.id) + '" data-book="' + (bookId || "") + '"><b>' + (isNew ? "Anlegen" : "Sichern") + "</b></button></div></div>" +
+    others +
+    '<div class="sect" style="margin-top:' + (bookId ? "0" : "18px") + '"><div class="group"><div class="pad">' +
+    '<label class="lbl">Name<input class="field" id="ev-name" value="' + esc(e.name) + '" placeholder="Name"></label>' +
+    '<div class="row2"><label class="lbl">Von<input class="field" type="date" id="ev-von" value="' + e.von + '"></label><label class="lbl">Bis<input class="field" type="date" id="ev-bis" value="' + e.bis + '"></label></div>' +
+    '<div id="ev-err"></div></div></div></div>' +
+    (isNew ? "" : '<div class="sect"><button class="btn danger" style="width:100%" data-act="del-ev" data-id="' + e.id + '">Termin löschen</button></div>') +
+    "</div></div>";
+}
+function saveEventForm(evId, bookId) {
+  var name = document.getElementById("ev-name").value.trim(), von = document.getElementById("ev-von").value, bis = document.getElementById("ev-bis").value;
+  var err = document.getElementById("ev-err");
+  if (!name) { err.innerHTML = '<div class="err">Bitte einen Namen eingeben.</div>'; return; }
+  if (!von || !bis) { err.innerHTML = '<div class="err">Bitte Von und Bis wählen.</div>'; return; }
+  if (bis < von) { err.innerHTML = '<div class="err">"Bis" liegt vor "Von".</div>'; return; }
+  var span = { von: von, bis: bis };
+  if (evId) {
+    var e = evById(evId);
+    var clashes = e.items.map(function (id) { var c = conflictFor(id, span, e.id); return c ? { id: id, ev: c } : null; }).filter(Boolean);
+    if (clashes.length) { err.innerHTML = blockedHtml({ blocked: clashes }).replace("Nicht gebucht, weil schon vergeben:", "Neuer Zeitraum geht nicht, diese Stücke sind dann schon vergeben:"); return; }
+    e.name = name; e.von = von; e.bis = bis; persist(); closeLayer(); render(); toast("Gespeichert"); return;
+  }
+  var ne = { id: "e" + Date.now(), name: name, von: von, bis: bis, items: [] };
+  if (bookId) {
+    var c = conflictFor(Number(bookId), span, null);
+    if (c) { err.innerHTML = '<div class="err">Nr. ' + pad(bookId) + " ist in dem Zeitraum schon gebucht: " + esc(c.name) + " (" + range(c) + ")</div>"; return; }
+  }
+  DB.events.push(ne);
+  if (bookId) addToEvent(ne, [Number(bookId)]);
+  persist(); closeLayer();
+  if (bookId) { render(); toast("Gebucht für " + name); }
+  else { UI.tab = "termine"; UI.stack = [{ type: "event", id: ne.id }]; render(); scrollTopAll(); toast("Angelegt"); }
+}
+
+// ---------- Neues Stück ----------
+function openNew() {
+  var next = items.reduce(function (m, x) { return Math.max(m, x.id); }, 0) + 1;
+  document.getElementById("layer").innerHTML = '<div class="sheet-bg" data-act="close-bg"><div class="sheet" role="dialog" aria-modal="true" aria-label="Neues Stück">' +
+    '<div class="nav" style="position:static"><div class="navrow"><button class="navbtn" data-act="close">Abbrechen</button><b>Neues Stück</b><button class="navbtn" data-act="create"><b>Anlegen</b></button></div></div>' +
+    '<div class="sect"><div class="group">' +
+    '<label class="kv"><span class="k">Vorlage von Nr.</span><input id="n-tpl" inputmode="numeric" placeholder="optional"></label>' +
+    '<label class="kv"><span class="k">Anzahl</span><input id="n-cnt" inputmode="numeric" value="1"></label></div></div>' +
+    '<div class="sect"><div class="group" id="n-fields">' + newFields({ kat: CATS[0] }) + "</div></div>" +
+    '<div class="hint" id="n-info">Bekommt Nr. ' + pad(next) + ". Diese Nummer kommt aufs Etikett.</div></div></div>";
+}
+function newFields(t) {
+  return '<label class="kv"><span class="k">Kategorie</span><select id="n-kat">' + CATS.map(function (c) { return "<option" + (c === t.kat ? " selected" : "") + ">" + esc(c) + "</option>"; }).join("") + "</select></label>" +
+    [["Bezeichnung", "bez"], ["Hersteller", "herst"], ["Modell", "modell"], ["Länge (m)", "laenge"], ["Querschnitt (mm²)", "qs"], ["Preis pro Teil", "preis"], ["Notiz", "notiz"]].map(function (r) {
+      var v = t[r[1]]; if (["laenge", "qs", "preis"].indexOf(r[1]) >= 0) v = num(v);
+      return '<label class="kv"><span class="k">' + r[0] + '</span><input id="n-' + r[1] + '" value="' + esc(v) + '"' + (["laenge", "qs", "preis"].indexOf(r[1]) >= 0 ? ' inputmode="decimal"' : "") + "></label>";
+    }).join("");
+}
+function createNew() {
+  var cnt = parseInt(document.getElementById("n-cnt").value, 10) || 1;
+  var bez = document.getElementById("n-bez").value.trim();
+  if (!bez) { toast("Bitte eine Bezeichnung eingeben"); return; }
+  if (cnt < 1 || cnt > 100) { toast("Anzahl zwischen 1 und 100"); return; }
+  var base = { kat: document.getElementById("n-kat").value, bez: bez, zustand: "funktioniert" }, bad = false;
+  ["herst", "modell", "notiz", "laenge", "qs", "preis"].forEach(function (f) {
+    var v = document.getElementById("n-" + f).value.trim();
+    if (["laenge", "qs", "preis"].indexOf(f) >= 0) { v = parseNum(v); if (typeof v === "number" && isNaN(v)) bad = true; }
+    if (v !== "" && v != null) base[f] = v;
+  });
+  if (bad) { toast("Zahlen bitte so: 7,90"); return; }
+  var next = items.reduce(function (m, x) { return Math.max(m, x.id); }, 0) + 1;
+  for (var i = 0; i < cnt; i++) { var x = JSON.parse(JSON.stringify(base)); x.id = next + i; x.verlauf = []; log(x, "Angelegt"); items.push(x); }
+  persist(); closeLayer();
+  UI.tab = "bestand"; UI.stack = [{ type: "item", id: next }]; UI.edit = false; render();
+  toast(cnt > 1 ? "Nr. " + pad(next) + " bis " + pad(next + cnt - 1) + " angelegt" : "Nr. " + pad(next) + " angelegt");
+}
+function closeLayer() { document.getElementById("layer").innerHTML = ""; }
+
+
+// ---------- Geräteprofile (für den Kabel-Check) ----------
+// Laut Davids Angaben. In den Details eines Geräts änderbar, gilt dann für alle gleichen Stücke.
+var GERAETE_KATS = ["Ton", "Licht und Effekte", "Nebel", "DJ", "Netzwerk und Kleinteile"];
+var STROM = ["kein", "festes Kabel (Schuko)", "Kaltgeräte", "PowerCon", "PowerCon TRUE1", "Netzteil"];
+var KETTE_MAX = 6;
+function defaultProf(x) {
+  var b = x.bez, m = x.modell || "";
+  var p = { strom: "kein", dmx: false, xlr: 0 };
+  if (GERAETE_KATS.indexOf(x.kat) < 0) return p;
+  if (b === "Funkempfänger") return { strom: "Netzteil", dmx: false, xlr: 1 };
+  if (b === "Subwoofer" || b.indexOf("Top (") === 0) return { strom: "Kaltgeräte", dmx: false, xlr: 1 };
+  if (b === "Mischpult") return { strom: m.indexOf("802S") >= 0 ? "Netzteil" : "Kaltgeräte", dmx: false, xlr: 0 };
+  if (b === "Wash Moving Head" || b === "LED Par (die normalen)") return { strom: "PowerCon", dmx: true, xlr: 0 };
+  if (b === "LED Par wasserfest") return { strom: "PowerCon TRUE1", dmx: true, xlr: 0 };
+  if (b === "LED Par (Amazon Par)") return { strom: "festes Kabel (Schuko)", dmx: true, xlr: 0 };
+  if (b === "Mini-Par" || b.indexOf("Disco-Effektlicht") === 0 || b === "DMX Booster/Splitter") return { strom: "festes Kabel (Schuko)", dmx: false, xlr: 0 };
+  if (b === "DMX Controller") return { strom: "Netzteil", dmx: false, xlr: 0 };
+  if (b.indexOf("Funk-DMX Empfänger") === 0 || b.indexOf("Funk-DMX Sender") === 0) return { strom: "Netzteil", dmx: false, xlr: 0 };
+  if (b === "Nebelmaschine") return { strom: "Kaltgeräte", dmx: false, xlr: 0 };
+  if (b.indexOf("Nebelmaschine klein") === 0) return { strom: "festes Kabel (Schuko)", dmx: false, xlr: 0 };
+  if (b.indexOf("Netzwerk Switch") === 0) return { strom: "Netzteil", dmx: false, xlr: 0 };
+  return p;
+}
+function prof(x) { var o = (DB.profiles || {})[typKey(x)]; return o || defaultProf(x); }
+
+// Zubehör, das fest zu einem Gerät gehört: [Gerät erkennen, Zubehör erkennen, Name, Anzahl pro Gerät]
+var ZUBEHOER = [
+  [function (x) { return x.bez === "Funkempfänger"; }, function (y) { return y.bez === "Handmikrofon (Funk)"; }, "Handmikrofon (Funk)", 1],
+  [function (x) { return x.bez === "Funkempfänger"; }, function (y) { return y.bez === "Netzteil für Mikrofonempfänger"; }, "Netzteil für Mikrofonempfänger", 1],
+  [function (x) { return x.bez === "Mischpult" && /802S/.test(x.modell || ""); }, function (y) { return y.bez === "Netzteil Mischpult Xenyx 802S"; }, "Netzteil Mischpult Xenyx 802S", 1],
+  [function (x) { return x.bez === "DMX Controller"; }, function (y) { return y.bez === "Netzteil DMX Controller"; }, "Netzteil DMX Controller", 1],
+  [function (x) { return /^Funk-DMX (Empfänger|Sender)/.test(x.bez); }, function (y) { return y.bez.indexOf("Netzteil Funk-DMX") === 0; }, "Netzteil Funk-DMX", 1]
+];
+// Verbrauchsmaterial, das nicht im Bestand steht
+var VERBRAUCH = [[function (x) { return x.bez === "Handmikrofon (Funk)"; }, "Batterien AA", 2]];
+function verbrauch(list) {
+  var s = {};
+  (list || []).forEach(function (o) { VERBRAUCH.forEach(function (v) { if (v[0](o.x)) s[v[1]] = (s[v[1]] || 0) + v[2] * o.n; }); });
+  return Object.keys(s).map(function (k) { return [k, s[k]]; });
+}
+function isTerminator(y) { return /^Terminator/.test(y.bez); }
+
+// Kabel und Steckplätze: was gebraucht wird und was im Kit oder in der Veranstaltung eingeplant ist.
+// list: [{x: Beispielstück, n: Anzahl}]
+var POOL = [
+  { key: "term", label: "Terminator", match: isTerminator, pref: lenPref([]) },
+  { key: "kg", label: "Kaltgerätekabel", match: function (y) { return y.bez === "Kaltgerätekabel"; }, pref: lenPref([2, 1.5, 1, 4]) },
+  { key: "pcw", label: "PowerCon Weiterleitung", match: function (y) { return y.bez.indexOf("PowerCon Weiterleitung") === 0; }, pref: lenPref([2]) },
+  { key: "pcs", label: "PowerCon auf Schuko", match: function (y) { return /^PowerCon blau auf Schuko/.test(y.bez); }, pref: lenPref([3, 5]) },
+  { key: "pcy", label: "PowerCon TRUE1 auf Schuko", match: function (y) { return /^PowerCon gelb/.test(y.bez); }, pref: lenPref([3]) },
+  { key: "sig", label: "XLR/DMX-Kabel", match: function (y) { return y.kat === "XLR und DMX"; }, pref: lenPref([10, 6, 5, 3, 2, 1.5, 1]) },
+  { key: "sockets", label: "Steckplätze", match: function (y) { return outlets(y) > 0 && y.zustand !== "defekt"; }, pref: function (y) { return -outlets(y); }, unit: outlets }
+];
+function lenPref(order) { return function (y) { var i = order.indexOf(Number(y.laenge)); return i < 0 ? 99 : i; }; }
+function outlets(x) {
+  if (x.kat !== "Stromverteilung") return 0;
+  var b = x.bez, m = b.match(/(\d+)-fach/);
+  if (m) return Number(m[1]);
+  if (/Dreifach/.test(b)) return 3;
+  if (/viereckig/.test(b)) return 6;
+  return 0;
+}
+function bedarf(list) {
+  var c = { schuko: 0, kg: 0, nt: 0, pc: 0, pcy: 0, dmx: 0, xlr: 0, funk: 0 };
+  var have = { sockets: 0, kg: 0, pcs: 0, pcw: 0, pcy: 0, sig: 0, term: 0 };
+  var acc = {};
+  list.forEach(function (o) {
+    var x = o.x, n = o.n, p = prof(x);
+    if (p.strom === "festes Kabel (Schuko)") c.schuko += n;
+    if (p.strom === "Kaltgeräte") c.kg += n;
+    if (p.strom === "Netzteil") c.nt += n;
+    if (p.strom === "PowerCon") c.pc += n;
+    if (p.strom === "PowerCon TRUE1") c.pcy += n;
+    if (p.dmx) c.dmx += n;
+    c.xlr += (Number(p.xlr) || 0) * n;
+    if (x.bez.indexOf("Funk-DMX Empfänger") === 0) c.funk += n;
+    POOL.forEach(function (pl) { if (pl.match(x)) have[pl.key] += (pl.unit ? pl.unit(x) : 1) * n; });
+    ZUBEHOER.forEach(function (z, i) {
+      if (z[0](x)) { acc[i] = acc[i] || { need: 0, have: 0 }; acc[i].need += z[3] * n; }
+      if (z[1](x)) { acc[i] = acc[i] || { need: 0, have: 0 }; acc[i].have += n; }
+    });
+  });
+  var chains = c.pc ? Math.ceil(c.pc / KETTE_MAX) : 0;
+  // PowerCon: jede Lampe braucht Strom, entweder per Weiterleitung von der Lampe davor oder per eigenem Schuko-Kabel.
+  // Fehlen Weiterleitungen, übernehmen Schuko-Kabel den Rest.
+  var wIdeal = Math.max(0, c.pc - chains);
+  var wInv = items.filter(function (y) { return y.bez.indexOf("PowerCon Weiterleitung") === 0 && y.zustand !== "defekt"; }).length;
+  var wUse = Math.min(wIdeal, Math.max(have.pcw, wInv));
+  var sNeed = c.pc ? Math.max(chains, c.pc - wUse) : 0;
+  var wNeed = c.pc ? Math.max(0, Math.min(wUse, c.pc - have.pcs)) : 0;
+  var need = {
+    sockets: c.schuko + c.kg + c.nt + sNeed + c.pcy,
+    kg: c.kg, pcs: sNeed, pcw: wNeed, pcy: c.pcy,
+    sig: c.xlr + Math.max(0, c.dmx - c.funk), term: c.dmx ? 1 : 0
+  };
+  var info = {};
+  var rows = POOL.map(function (pl) { return { pool: pl, label: pl.label, need: need[pl.key], have: have[pl.key], info: info[pl.key] || "" }; })
+    .filter(function (r) { return r.need || r.have; });
+  var accRows = Object.keys(acc).map(function (i) { var z = ZUBEHOER[i]; return { acc: z, label: z[2], need: acc[i].need, have: acc[i].have, info: "gehört zum Gerät" }; })
+    .filter(function (r) { return r.need; });
+  return { rows: rows, acc: accRows };
+}
+function checkHtml(b, scope, list) {
+  var all = b.acc.concat(b.rows), cons = verbrauch(list);
+  if (!all.length && !cons.length) return "";
+  var miss = all.filter(function (r) { return r.have < r.need; });
+  var show = UI.checkAll ? all : miss;
+  var row = function (r) { var ok = r.have >= r.need; return '<div class="kv"><span class="k">' + esc(r.label) + '</span><span class="v' + (ok ? "" : " bad") + '">' + (ok ? r.have : "fehlt " + (r.need - r.have)) + "</span></div>"; };
+  return '<div class="sect"><div class="sect-h"><span>Kabel und Zubehör</span></div><div class="group">' +
+    (miss.length ? "" : '<div class="kv"><span class="k">Vollständig</span><span class="v" style="color:var(--ok)">✓</span></div>') +
+    show.map(row).join("") + (UI.checkAll ? cons.map(function (c) { return '<div class="kv"><span class="k">' + esc(c[0]) + '</span><span class="v">' + c[1] + "</span></div>"; }).join("") : "") +
+    (miss.length ? '<button class="cell link" data-act="auto-' + scope + '">Fehlendes ergänzen</button>' : "") +
+    '<button class="cell link" data-act="check-all">' + (UI.checkAll ? "Weniger anzeigen" : "Alles anzeigen") + "</button></div></div>";
+}
+function eventList(e) { return e.items.map(byId).filter(Boolean).map(function (x) { return { x: x, n: 1 }; }); }
+function kitList(k) { var t = typesInBestand(); return k.entries.map(function (en) { var p = t.tk[en.k]; return p ? { x: p[0], n: en.n } : null; }).filter(Boolean); }
+
+// Ergänzt Fehlendes Schritt für Schritt: erst Zubehör, dann Kabel in der Reihenfolge von POOL, Steckplätze zuletzt.
+var STEPS = ["acc"].concat(POOL.map(function (p) { return p.key; }));
+function rowsFor(b, step) { return step === "acc" ? b.acc : b.rows.filter(function (r) { return r.pool.key === step; }); }
+function autoEvent(e) {
+  var added = [], still = [];
+  STEPS.forEach(function (step) {
+    rowsFor(bedarf(eventList(e)), step).forEach(function (r) {
+      var deficit = r.need - r.have; if (deficit <= 0) return;
+      var m = r.pool ? r.pool.match : r.acc[1], unit = r.pool && r.pool.unit;
+      var cands = items.filter(function (y) { return m(y) && e.items.indexOf(y.id) < 0 && y.zustand !== "defekt" && !conflictFor(y.id, e, e.id); });
+      if (r.pool) cands.sort(function (a, c) { return r.pool.pref(a) - r.pool.pref(c) || a.id - c.id; });
+      while (deficit > 0 && cands.length) { var y = cands.shift(); e.items.push(y.id); log(y, "Gebucht für " + e.name + " (" + range(e) + ")"); added.push(y.id); deficit -= unit ? unit(y) : 1; }
+    });
+  });
+  e.items.sort(function (a, c) { return a - c; });
+  var b2 = bedarf(eventList(e));
+  b2.acc.concat(b2.rows).forEach(function (r) { if (r.have < r.need) still.push((r.need - r.have) + "× " + r.label); });
+  return { added: added, still: still };
+}
+function autoKit(k) {
+  var t = typesInBestand(), addedN = 0, still = [];
+  function inKit(key) { var en = k.entries.filter(function (x) { return x.k === key; })[0]; return en ? en.n : 0; }
+  function add(key) { var en = k.entries.filter(function (x) { return x.k === key; })[0]; if (en) en.n++; else k.entries.push({ k: key, n: 1 }); addedN++; }
+  STEPS.forEach(function (step) {
+    rowsFor(bedarf(kitList(k)), step).forEach(function (r) {
+      var deficit = r.need - r.have; if (deficit <= 0) return;
+      var m = r.pool ? r.pool.match : r.acc[1], unit = r.pool && r.pool.unit;
+      var keys = t.order.filter(function (key) { return m(t.tk[key][0]); });
+      if (r.pool) keys.sort(function (a, c) { return r.pool.pref(t.tk[a][0]) - r.pool.pref(t.tk[c][0]); });
+      keys.forEach(function (key) {
+        var usable = t.tk[key].filter(function (y) { return y.zustand !== "defekt"; }).length;
+        while (deficit > 0 && inKit(key) < usable) { add(key); deficit -= unit ? unit(t.tk[key][0]) : 1; }
+      });
+    });
+  });
+  var b2 = bedarf(kitList(k));
+  b2.acc.concat(b2.rows).forEach(function (r) { if (r.have < r.need) still.push((r.need - r.have) + "× " + r.label); });
+  return { added: addedN, still: still };
+}
+// Nur das feste Zubehör ergänzen (passiert automatisch beim Hinzufügen von Geräten).
+function accOnlyEvent(e) {
+  var added = [];
+  var b = bedarf(eventList(e));
+  b.acc.concat(b.rows.filter(function (r) { return r.pool.key === "term"; })).forEach(function (r) {
+    var deficit = r.need - r.have; if (deficit <= 0) return;
+    var m = r.pool ? r.pool.match : r.acc[1];
+    items.filter(function (y) { return m(y) && e.items.indexOf(y.id) < 0 && y.zustand !== "defekt" && !conflictFor(y.id, e, e.id); })
+      .slice(0, deficit).forEach(function (y) { e.items.push(y.id); log(y, "Gebucht für " + e.name + " (" + range(e) + ")"); added.push(y.id); });
+  });
+  e.items.sort(function (a, c) { return a - c; });
+  return added;
+}
+function accOnlyKit(k) {
+  var t = typesInBestand(), n = 0;
+  var b = bedarf(kitList(k));
+  b.acc.concat(b.rows.filter(function (r) { return r.pool.key === "term"; })).forEach(function (r) {
+    var deficit = r.need - r.have; if (deficit <= 0) return;
+    var m = r.pool ? r.pool.match : r.acc[1];
+    t.order.filter(function (key) { return m(t.tk[key][0]); }).forEach(function (key) {
+      var en = k.entries.filter(function (x) { return x.k === key; })[0], cur = en ? en.n : 0, max = t.tk[key].length;
+      var take = Math.min(deficit, max - cur); if (take <= 0) return;
+      if (en) en.n += take; else k.entries.push({ k: key, n: take });
+      deficit -= take; n += take;
+    });
+  });
+  return n;
+}
+function bookWithAcc(e, ids) {
+  var r = addToEvent(e, ids);
+  r.acc = r.ok.length ? accOnlyEvent(e) : [];
+  return r;
+}
+function vProfil(x) {
+  if (GERAETE_KATS.indexOf(x.kat) < 0) return "";
+  var p = prof(x), own = (DB.profiles || {})[typKey(x)];
+  var acc = ZUBEHOER.filter(function (z) { return z[0](x); }).map(function (z) { return z[3] + "× " + z[2]; });
+  if (p.dmx) acc.push("Terminator am Ende der DMX-Kette");
+  return '<div class="sect"><div class="sect-h"><span>Anschlüsse</span>' + (own ? "<span>angepasst</span>" : "") + '</div><div class="group">' +
+    '<label class="kv"><span class="k">Strom</span><select data-p="strom">' + STROM.map(function (s) { return "<option" + (p.strom === s ? " selected" : "") + ">" + s + "</option>"; }).join("") + "</select></label>" +
+    '<label class="kv"><span class="k">DMX</span><select data-p="dmx"><option value="0"' + (p.dmx ? "" : " selected") + ">nein</option><option value=\"1\"" + (p.dmx ? " selected" : "") + ">ja</option></select></label>" +
+    '<label class="kv"><span class="k">XLR-Kabel (Ton)</span><select data-p="xlr">' + [0, 1, 2, 3, 4].map(function (n) { return "<option" + (Number(p.xlr) === n ? " selected" : "") + ">" + n + "</option>"; }).join("") + "</select></label>" +
+    (acc.length ? kvRow("Gehört dazu", acc.join(", ")) : "") +
+    '</div><div class="hint">Gilt für alle gleichen Stücke.</div></div>';
+}
+
+// ---------- Packliste zum Drucken ----------
+function openPackliste(title, sub2, list, perPiece, check) {
+  var by = {};
+  list.forEach(function (o) { (by[o.x.kat] = by[o.x.kat] || []).push(o); });
+  var total = list.reduce(function (s, o) { return s + o.n; }, 0);
+  var miss = check.acc.concat(check.rows).filter(function (r) { return r.have < r.need; });
+  var h = '<div class="sheet-bg" data-act="close-bg"><div class="sheet print-sheet" role="dialog" aria-modal="true" aria-label="Packliste" style="max-width:760px">' +
+    '<div class="nav no-print" style="position:sticky;top:0"><div class="navrow"><button class="navbtn" data-act="close">Schließen</button><b>Packliste</b><button class="navbtn" data-act="print"><b>Drucken</b></button></div></div>' +
+    '<div class="pl"><div class="pl-h"><div><div class="pl-k">Daro Events · Packliste</div><h2>' + esc(title) + '</h2><div class="pl-s">' + esc(sub2) + "</div></div><div class=\"pl-n\">" + total + "<span>Stück</span></div></div>";
+  if (miss.length) h += '<div class="pl-warn">Achtung, es fehlt noch: ' + miss.map(function (r) { return (r.need - r.have) + "× " + esc(r.label); }).join(", ") + "</div>";
+  CATS.concat(Object.keys(by).filter(function (k) { return CATS.indexOf(k) < 0; })).forEach(function (cat) {
+    if (!by[cat]) return;
+    h += '<div class="pl-cat">' + esc(cat) + "</div><table class=\"pl-t\">" + by[cat].map(function (o) {
+      var f = farbe(o.x);
+      var detail = [[o.x.herst, o.x.modell].filter(Boolean).join(" "), o.x.laenge != null ? num(o.x.laenge) + " m" : "", f ? "Band " + f[0] : ""].filter(Boolean).join(" · ");
+      return '<tr><td class="pl-box">☐</td><td class="pl-q">' + (perPiece ? pad(o.x.id) : o.n + "×") + '</td><td><b>' + esc(o.x.bez) + "</b>" + (detail ? '<div class="pl-d">' + esc(detail) + "</div>" : "") + "</td><td class=\"pl-z\">" + (o.x.zustand !== "funktioniert" && perPiece ? esc(o.x.zustand) : "") + "</td></tr>";
+    }).join("") + "</table>";
+  });
+  var cons = verbrauch(list);
+  if (cons.length) h += '<div class="pl-cat">Verbrauchsmaterial</div><table class="pl-t">' + cons.map(function (c) { return '<tr><td class="pl-box">☐</td><td class="pl-q">' + c[1] + '×</td><td><b>' + esc(c[0]) + "</b></td><td></td></tr>"; }).join("") + "</table>";
+  h += '<div class="pl-foot">Gepackt von: ______________________ &nbsp;&nbsp; Datum: ____________ &nbsp;&nbsp; Zurück und geprüft: ☐</div></div></div></div>';
+  document.getElementById("layer").innerHTML = h;
+}
+
+// ---------- Kits ----------
+function kitById(id) { for (var i = 0; i < DB.kits.length; i++) if (DB.kits[i].id === id) return DB.kits[i]; return null; }
+function typesInBestand() {
+  var order = [], tk = {};
+  items.slice().sort(function (a, b) { return a.id - b.id; }).forEach(function (x) { var k = typKey(x); if (!tk[k]) { tk[k] = []; order.push(k); } tk[k].push(x); });
+  return { order: order, tk: tk };
+}
+function kitCount(kit) { return kit.entries.reduce(function (s, en) { return s + en.n; }, 0); }
+function vKits() {
+  var h = '<div class="nav"><div class="navrow"><span></span><button class="navbtn" data-act="new-kit" aria-label="Neues Kit">' + IC.plus + '</button></div><div class="bigtitle">Kits</div></div>';
+  if (!DB.kits.length) return h + '<div class="empty">Keine Kits<br><br><button class="btn" data-act="new-kit">Kit anlegen</button></div>';
+  return h + '<div class="sect"><div class="group">' + DB.kits.map(function (k) {
+    return '<button class="cell' + selCls("kit", k.id) + '" data-act="kit" data-id="' + k.id + '"><span class="body"><div class="t">' + esc(k.name) + '</div><div class="s"><span>' + kitCount(k) + " Stück</span></div></span><span class=\"end\">" + IC.chev + "</span></button>";
+  }).join("") + "</div></div>";
+}
+function vKit(k, isWide) {
+  if (!k) { UI.stack.pop(); return listView(); }
+  var t = typesInBestand();
+  var h = '<div class="nav"><div class="navrow">' + backBtn(isWide) + (k.entries.length ? '<button class="navbtn" data-act="print-kit">Packliste</button>' : "<span></span>") + "</div></div>";
+  h += '<div class="hero"><div class="num" style="font-family:var(--font)">Kit</div><h1>' + esc(k.name) + '</h1><div class="s"><span>' + kitCount(k) + " Stück</span></div></div>";
+  h += addBox("kit", 0);
+  if (k.entries.length) h += checkHtml(bedarf(kitList(k)), "kit", kitList(k));
+  var by = {};
+  k.entries.forEach(function (en) { var p = t.tk[en.k]; if (p) (by[p[0].kat] = by[p[0].kat] || []).push({ en: en, p: p }); });
+  CATS.forEach(function (cat) {
+    if (!by[cat]) return;
+    h += '<div class="sect"><div class="sect-h"><span>' + esc(cat) + '</span></div><div class="group">' + by[cat].map(function (o) {
+      return '<div class="cell"><span class="body"><div class="t">' + esc(o.p[0].bez) + '</div><div class="s">' + sub(o.p[0]) + "</div></span>" + stepper("kit", o.en.k, o.en.n, o.p.length) + "</div>";
+    }).join("") + "</div></div>";
+  });
+  h += '<div class="sect"><div class="group"><button class="cell link" data-act="rename-kit">Umbenennen</button><button class="cell link danger" data-act="del-kit">Kit löschen</button></div></div>';
+  return h;
+}
+
+function stepper(scope, k, n, max) {
+  return '<span class="end" style="gap:2px"><button class="rm" style="color:var(--accent)" data-act="step" data-scope="' + scope + '" data-k="' + esc(k) + '" data-d="-1" aria-label="weniger">−</button><span style="min-width:30px;text-align:center;font-weight:600;color:var(--ink)">' + n + '</span><button class="rm" style="color:var(--accent)" data-act="step" data-scope="' + scope + '" data-k="' + esc(k) + '" data-d="1" aria-label="mehr"' + (n >= max ? " disabled" : "") + ">+</button></span>";
+}
+// Kit in Veranstaltung: pro Position freie Stücke suchen, funktionierende zuerst, defekte nie.
+function addKitToEvent(e, kit) {
+  var t = typesInBestand(), ids = [], short = [];
+  kit.entries.forEach(function (en) {
+    var p = t.tk[en.k] || [];
+    var inside = p.filter(function (x) { return e.items.indexOf(x.id) >= 0; }).length;
+    var need = en.n - inside;
+    if (need <= 0) return;
+    var free = p.filter(function (x) { return e.items.indexOf(x.id) < 0 && x.zustand !== "defekt" && !conflictFor(x.id, e, e.id); })
+      .sort(function (a, b) { return (a.zustand === "funktioniert" ? 0 : 1) - (b.zustand === "funktioniert" ? 0 : 1) || a.id - b.id; });
+    free.slice(0, need).forEach(function (x) { ids.push(x.id); });
+    if (free.length < need) short.push((need - free.length) + "× " + (p[0] ? p[0].bez + (p[0].laenge != null ? " " + num(p[0].laenge) + " m" : "") : "?"));
+  });
+  var r = bookWithAcc(e, ids);
+  r.short = short;
+  return r;
+}
+
+// ---------- Auswahl mit Häkchen ----------
+var PK = null; // { mode: "event"|"kit", id, sel: {}, open: {} }
+function openPicker(mode, id) {
+  PK = { mode: mode, id: id, sel: {}, open: {} };
+  if (mode === "kit") kitById(id).entries.forEach(function (en) { PK.sel[en.k] = en.n; });
+  renderPicker();
+}
+function renderPicker() {
+  var layer = document.getElementById("layer"), old = layer.querySelector(".sheet"), st = old ? old.scrollTop : 0;
+  var t = typesInBestand(), e = PK.mode === "event" ? evById(PK.id) : null;
+  var total = PK.mode === "event" ? Object.keys(PK.sel).length : Object.keys(PK.sel).reduce(function (s, k) { return s + PK.sel[k]; }, 0);
+  var h = '<div class="sheet-bg" data-act="close-bg"><div class="sheet" role="dialog" aria-modal="true" aria-label="Auswählen" style="padding-bottom:0">' +
+    '<div class="nav" style="position:sticky;top:0"><div class="navrow"><button class="navbtn" data-act="pk-close">Abbrechen</button><b>' + (e ? esc(e.name) : "Kit-Inhalt") + "</b><span style=\"width:70px\"></span></div></div>";
+  var byCat = {};
+  t.order.forEach(function (k) { var p = t.tk[k]; (byCat[p[0].kat] = byCat[p[0].kat] || []).push(k); });
+  CATS.forEach(function (cat) {
+    var ks = byCat[cat]; if (!ks) return;
+    var selN = 0;
+    ks.forEach(function (k) { if (PK.mode === "kit") selN += PK.sel[k] || 0; else t.tk[k].forEach(function (x) { if (PK.sel[x.id]) selN++; }); });
+    var open = PK.open["c:" + cat];
+    h += '<div class="sect" style="margin-top:10px"><div class="group"><button class="cell" data-act="pk-open" data-o="c:' + esc(cat) + '"><span class="body"><div class="t" style="font-weight:600">' + esc(cat) + '</div></span><span class="end">' + (selN ? '<span class="tag t-unterwegs">' + selN + "</span>" : "") +
+      '<span style="display:inline-block;transform:rotate(' + (open ? 90 : 0) + 'deg)">' + IC.chev + "</span></span></button>";
+    if (open) ks.forEach(function (k) { h += PK.mode === "kit" ? pickKitRow(k, t.tk[k]) : pickEventRows(k, t.tk[k], e); });
+    h += "</div></div>";
+  });
+  h += '<div style="position:sticky;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);margin-top:16px"><button class="btn" style="width:100%" data-act="pk-done"' + (total || PK.mode === "kit" ? "" : " disabled") + ">" +
+    (PK.mode === "event" ? (total ? total + " Stück hinzufügen" : "Nichts ausgewählt") : "Kit speichern (" + total + " Stück)") + "</button></div></div></div>";
+  layer.innerHTML = h;
+  var s = layer.querySelector(".sheet"); if (s) s.scrollTop = st;
+}
+function pickKitRow(k, p) {
+  return '<div class="cell" style="padding-left:28px"><span class="body"><div class="t">' + esc(p[0].bez) + '</div><div class="s">' + sub(p[0]) + "<span>Bestand " + p.length + "</span></div></span>" + stepper("pk", k, PK.sel[k] || 0, p.length) + "</div>";
+}
+function chk(on, dis) {
+  return '<span style="width:22px;height:22px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;' + (on ? "background:var(--accent);color:#fff" : "box-shadow:inset 0 0 0 1.5px " + (dis ? "var(--line)" : "var(--ink3)")) + '">' + (on ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : "") + "</span>";
+}
+function pieceState(x, e) {
+  if (e.items.indexOf(x.id) >= 0) return "schon drin";
+  var c = conflictFor(x.id, e, e.id);
+  if (c) return "belegt: " + c.name;
+  if (x.zustand === "defekt") return "defekt";
+  return "";
+}
+function pickEventRows(k, p, e) {
+  if (p.length === 1) {
+    var x = p[0], why = pieceState(x, e);
+    return '<button class="cell" style="padding-left:28px" data-act="pk-toggle" data-id="' + x.id + '"' + (why ? " disabled" : "") + ">" + chk(PK.sel[x.id], why) + '<span class="body"><div class="t"' + (why ? ' style="color:var(--ink3)"' : "") + ">" + esc(x.bez) + '</div><div class="s"><span>' + pad(x.id) + "</span>" + sub(x) + (why ? "<span>" + esc(why) + "</span>" : "") + "</div></span></button>";
+  }
+  var open = PK.open["t:" + k], freeIds = p.filter(function (x) { return !pieceState(x, e); }).map(function (x) { return x.id; });
+  var selN = p.filter(function (x) { return PK.sel[x.id]; }).length;
+  var h = '<button class="cell" style="padding-left:28px" data-act="pk-open" data-o="t:' + esc(k) + '"><span class="body"><div class="t">' + esc(p[0].bez) + '</div><div class="s">' + sub(p[0]) + "<span>" + freeIds.length + " von " + p.length + " frei</span></div></span>" +
+    '<span class="end">' + (selN ? '<span class="tag t-unterwegs">' + selN + "</span>" : "") + '<span style="display:inline-block;transform:rotate(' + (open ? 90 : 0) + 'deg)">' + IC.chev + "</span></span></button>";
+  if (open) {
+    if (freeIds.length > 1) h += '<button class="cell" style="padding-left:48px;min-height:40px" data-act="pk-all" data-ids="' + freeIds.join(",") + '"><span class="body"><div class="t" style="color:var(--accent);font-size:15px">' + (freeIds.every(function (i) { return PK.sel[i]; }) ? "Keine auswählen" : "Alle freien auswählen") + "</div></span></button>";
+    p.forEach(function (x) {
+      var why = pieceState(x, e);
+      h += '<button class="cell" style="padding-left:48px;min-height:44px" data-act="pk-toggle" data-id="' + x.id + '"' + (why ? " disabled" : "") + ">" + chk(PK.sel[x.id], why) + '<span class="body"><div class="t"' + (why ? ' style="color:var(--ink3)"' : "") + '><span class="idtag">' + pad(x.id) + "</span> " + (x.zustand !== "funktioniert" ? '<span class="tag t-' + x.zustand + '">' + x.zustand + "</span>" : "") + "</div>" + (why ? '<div class="s">' + esc(why) + "</div>" : "") + "</span></button>";
+    });
+  }
+  return h;
+}
+
+function handlePicker(a, b) {
+  if (a === "pk-close") { closeLayer(); PK = null; return true; }
+  if (a === "pk-open") { PK.open[b.dataset.o] = !PK.open[b.dataset.o]; renderPicker(); return true; }
+  if (a === "pk-toggle") { var id = Number(b.dataset.id); if (PK.sel[id]) delete PK.sel[id]; else PK.sel[id] = 1; renderPicker(); return true; }
+  if (a === "pk-all") { var ids = b.dataset.ids.split(",").map(Number), all = ids.every(function (i) { return PK.sel[i]; }); ids.forEach(function (i) { if (all) delete PK.sel[i]; else PK.sel[i] = 1; }); renderPicker(); return true; }
+  if (a === "step" && b.dataset.scope === "pk") { var k = b.dataset.k; PK.sel[k] = Math.max(0, (PK.sel[k] || 0) + Number(b.dataset.d)); if (!PK.sel[k]) delete PK.sel[k]; renderPicker(); return true; }
+  if (a === "pk-done") {
+    if (PK.mode === "event") {
+      var e = evById(PK.id), r = bookWithAcc(e, Object.keys(PK.sel).map(Number)); persist(); UI.msg = blockedHtml(r);
+      closeLayer(); PK = null; render(); toast((resultText(r) || "Nichts hinzugefügt") + accText(r.acc));
+    } else {
+      var kit = kitById(PK.id); kit.entries = Object.keys(PK.sel).map(function (k) { return { k: k, n: PK.sel[k] }; });
+      var an = accOnlyKit(kit); persist(); closeLayer(); PK = null; render(); toast("Gespeichert" + (an ? ", " + an + " Zubehör" : ""));
+    }
+    return true;
+  }
+  return false;
+}
+function openKitMenu() {
+  document.getElementById("layer").innerHTML = '<div class="sheet-bg" data-act="close-bg"><div class="sheet" role="dialog" aria-modal="true" aria-label="Kit hinzufügen">' +
+    '<div class="nav" style="position:static"><div class="navrow"><button class="navbtn" data-act="close">Abbrechen</button><b>Kit hinzufügen</b><span style="width:70px"></span></div></div>' +
+    '<div class="sect" style="margin-top:6px"><div class="group">' + DB.kits.map(function (k) { return '<button class="cell" data-act="ev-kit" data-k="' + k.id + '"><span class="body"><div class="t">' + esc(k.name) + '</div></span><span class="end">' + kitCount(k) + IC.chev + "</span></button>"; }).join("") + "</div></div></div></div>";
+}
+function accText(acc) { return acc && acc.length ? ", " + acc.length + " Zubehör" : ""; }
+function openNameSheet(title, val, act) {
+  document.getElementById("layer").innerHTML = '<div class="sheet-bg" data-act="close-bg"><div class="sheet" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
+    '<div class="nav" style="position:static"><div class="navrow"><button class="navbtn" data-act="close">Abbrechen</button><b>' + esc(title) + '</b><button class="navbtn" data-act="' + act + '"><b>Sichern</b></button></div></div>' +
+    '<div class="sect" style="margin-top:8px"><input class="field" id="nm" value="' + esc(val) + '" placeholder="z. B. Kleine Veranstaltung"></div></div></div>';
+  var f = document.getElementById("nm"); if (f) f.focus();
+}
+
+// ---------- Abgleich mit der Google Tabelle ----------
+// Die Tabelle ist der echte Stand. Änderungen gehen sofort hoch, ohne Internet warten sie und gehen später hoch.
+var SYNC_KEY = "daro-inventar-sync";
+var SY = (function () { try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; } catch (e) { return {}; } })();
+SY.queue = SY.queue || [];
+var SYS = { busy: false, pulling: false, err: "", started: false };
+var needRender = false;
+function sySave() { try { localStorage.setItem(SYNC_KEY, JSON.stringify(SY)); } catch (e) {} }
+var FIELDS = ["id", "kat", "bez", "herst", "modell", "laenge", "qs", "zustand", "preis", "paket", "notiz"];
+function slim(x) { var o = {}; FIELDS.forEach(function (f) { if (x[f] != null && x[f] !== "") o[f] = x[f]; }); return o; }
+function withQ(url) { return url + (url.indexOf("?") < 0 ? "?" : "&") + "_=" + Date.now(); }
+function kitText(k) {
+  var t = typesInBestand();
+  return k.entries.map(function (en) { var p = t.tk[en.k]; if (!p) return ""; var f = p[0]; return en.n + "× " + f.bez + (f.laenge != null ? " " + num(f.laenge) + " m" : ""); }).filter(Boolean).join(", ");
+}
+function snapOf() {
+  var it = {};
+  items.forEach(function (x) { it[x.id] = [JSON.stringify(slim(x)), (x.verlauf || []).length]; });
+  return { it: it, ev: JSON.stringify(DB.events), kt: JSON.stringify(DB.kits), pr: JSON.stringify(DB.profiles) };
+}
+// Vergleicht den Stand mit dem letzten Abgleich und stellt nur die Unterschiede in die Warteschlange.
+function queueChanges() {
+  if (!SY.url) return;
+  var s = SY.snap || { it: {}, ev: "[]", kt: "[]", pr: "{}" }, ops = [], seen = {};
+  items.forEach(function (x) {
+    var j = JSON.stringify(slim(x)), o = s.it[x.id]; seen[x.id] = 1;
+    if (!o || o[0] !== j) ops.push({ op: "item", item: slim(x) });
+    (x.verlauf || []).slice(o ? o[1] : 0).forEach(function (v) { ops.push({ op: "log", id: x.id, bez: x.bez, d: v.d, t: v.t, z: v.z || "" }); });
+  });
+  Object.keys(s.it).forEach(function (id) { if (!seen[id]) ops.push({ op: "del", id: Number(id) }); });
+  if (JSON.stringify(DB.events) !== s.ev) ops.push({ op: "events", events: DB.events });
+  if (JSON.stringify(DB.kits) !== s.kt) ops.push({ op: "kits", kits: DB.kits.map(function (k) { return { id: k.id, name: k.name, entries: k.entries, text: kitText(k) }; }) });
+  if (JSON.stringify(DB.profiles) !== s.pr) ops.push({ op: "profiles", profiles: DB.profiles });
+  SY.snap = snapOf();
+  if (ops.length) SY.queue = SY.queue.concat(ops);
+  sySave();
+  if (ops.length) flush();
+}
+function failText() { return navigator.onLine ? "Tabelle nicht erreichbar" : "Kein Internet"; }
+function flush() {
+  if (SYS.busy || !SY.url || !SY.queue.length) return Promise.resolve();
+  SYS.busy = true;
+  var batch = SY.queue.slice(0, 60);
+  return fetch(SY.url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ ops: batch }) })
+    .then(function (r) { return r.json(); })
+    .then(function (res) {
+      SYS.busy = false;
+      if (!res || !res.ok) { SYS.err = "Tabelle meldet einen Fehler"; syncHint(); return; }
+      SY.queue = SY.queue.slice(batch.length); sySave(); SYS.err = ""; syncHint();
+      if (SY.queue.length) return flush();
+    })
+    .catch(function () { SYS.busy = false; SYS.err = failText(); syncHint(); });
+}
+// Holt den Stand aus der Tabelle. Vorher geht alles Lokale hoch.
+function pull() {
+  if (!SY.url || SYS.pulling) return Promise.resolve(false);
+  return flush().then(function () {
+    if (SY.queue.length) return false;
+    SYS.pulling = true;
+    return fetch(withQ(SY.url)).then(function (r) { return r.json(); }).then(function (d) {
+      SYS.pulling = false;
+      if (!d || !Array.isArray(d.items)) throw new Error("x");
+      if (SY.queue.length) return false;
+      SYS.err = ""; SY.last = Date.now();
+      var sig = JSON.stringify(d);
+      if (sig !== SY.sig) {
+        SY.sig = sig;
+        DB = { items: d.items, events: d.events || [], kits: d.kits || [], profiles: d.profiles || {} };
+        items = DB.items; saveLocal(); SY.snap = snapOf();
+        softRender();
+      }
+      sySave(); syncHint();
+      return true;
+    });
+  }).catch(function () { SYS.pulling = false; SYS.err = failText(); syncHint(); return false; });
+}
+// Neu zeichnen, aber nicht, während gerade getippt oder bearbeitet wird.
+function softRender() {
+  var a = document.activeElement, typing = a && /INPUT|TEXTAREA|SELECT/.test(a.tagName);
+  if (typing || document.getElementById("layer").innerHTML || UI.edit) { needRender = true; return; }
+  needRender = false; render();
+}
+function syncText() {
+  if (!SY.url || !SYS.err) return "";
+  return SYS.err + (SY.queue.length ? " · Änderungen werden nachgeholt" : "");
+}
+function syncHint() { var el = document.getElementById("sync-hint"); if (el) { var t = syncText(); el.textContent = t; el.style.display = t ? "" : "none"; } }
+function startSync() {
+  if (!SY.url || SYS.started) return;
+  SYS.started = true;
+  pull();
+  setInterval(function () { if (document.visibilityState === "visible") { if (needRender) softRender(); pull(); } }, 60000);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") pull(); });
+  window.addEventListener("online", function () { pull(); });
+  document.addEventListener("focusout", function () { setTimeout(function () { if (needRender) softRender(); }, 300); });
+}
+
+// ---------- Verbinden ----------
+function vConnect() {
+  return '<div class="empty" style="padding-top:16vh;max-width:420px;margin:0 auto"><div style="font-size:28px;font-weight:700;color:var(--ink);margin-bottom:6px">Daro Inventar</div>' +
+    '<div style="margin-bottom:22px">Mit deiner Google Tabelle verbinden.</div>' +
+    '<input class="field" id="c-url" placeholder="Web-App-Link einfügen" autocomplete="off" inputmode="url">' +
+    '<div id="c-err"></div><br><button class="btn" data-act="connect" style="width:100%">Verbinden</button></div>';
+}
+function connect() {
+  var el = document.getElementById("c-url"), url = (el ? el.value : "").trim(), err = document.getElementById("c-err");
+  if (!/^https:\/\/script\.google(usercontent)?\.com\/\S+/.test(url)) { err.innerHTML = '<div class="err">Der Link muss mit https://script.google.com/ anfangen.</div>'; return; }
+  var btn = document.querySelector('[data-act="connect"]');
+  if (btn) { btn.disabled = true; btn.textContent = "Verbinde"; }
+  fetch(withQ(url)).then(function (r) { return r.json(); }).then(function (d) {
+    if (!d || !Array.isArray(d.items)) throw new Error("x");
+    var oldEv = DB.events, oldKits = DB.kits, oldProf = DB.profiles;
+    SY = { url: url, queue: [], sig: JSON.stringify(d), last: Date.now() };
+    DB = { items: d.items, events: d.events || [], kits: d.kits || [], profiles: d.profiles || {} };
+    items = DB.items; SY.snap = snapOf();
+    // Termine und Kits, die bisher nur auf diesem Gerät lagen, kommen mit in die Tabelle
+    if (!DB.events.length && oldEv && oldEv.length) DB.events = oldEv;
+    if (!DB.kits.length && oldKits && oldKits.length) DB.kits = oldKits;
+    DB.profiles = Object.assign({}, oldProf || {}, DB.profiles);
+    persist();
+    UI.tab = "bestand"; UI.stack = []; render(); startSync();
+    toast(items.length + " Stücke geladen");
+  }).catch(function () {
+    if (btn) { btn.disabled = false; btn.textContent = "Verbinden"; }
+    err.innerHTML = '<div class="err">Keine Verbindung. Link prüfen und ob die Web-App für "Jeder" freigegeben ist.</div>';
+  });
+}
+function disconnect(b) {
+  if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = SY.queue.length ? SY.queue.length + " Änderungen gehen verloren. Nochmal tippen" : "Wirklich trennen? Nochmal tippen"; return; }
+  SY = { queue: [] }; sySave(); SYS.err = ""; closeLayer(); UI.stack = []; render();
+}
+function syncNow() {
+  toast("Gleiche ab");
+  pull().then(function (ok) { toast(ok ? "Abgeglichen" : (SYS.err || "Später nochmal")); if (document.getElementById("layer").innerHTML) openSettings(); });
+}
+
+// ---------- Einstellungen ----------
+function stamp() { var d = new Date(); return dt(todayIso()) + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
+function whenText(ts) {
+  if (!ts) return "noch nie";
+  var d = new Date(ts), hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  return d.toDateString() === new Date().toDateString() ? "heute " + hm : dt(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0")) + " " + hm;
+}
+function openSettings() {
+  document.getElementById("layer").innerHTML = '<div class="sheet-bg" data-act="close-bg"><div class="sheet" role="dialog" aria-modal="true" aria-label="Einstellungen">' +
+    '<div class="nav" style="position:static"><div class="navrow"><span style="width:70px"></span><b>Einstellungen</b><button class="navbtn" data-act="close"><b>Fertig</b></button></div></div>' +
+    '<div class="sect" style="margin-top:6px"><div class="sect-h"><span>Google Tabelle</span></div><div class="group">' +
+    kvRow("Status", SYS.err || "verbunden") + kvRow("Abgeglichen", whenText(SY.last)) + (SY.queue.length ? kvRow("Wartet", SY.queue.length) : "") +
+    '<button class="cell link" data-act="sync-now">Jetzt abgleichen</button>' +
+    '<button class="cell link danger" data-act="disconnect">Verbindung trennen</button></div></div>' +
+    '<div class="sect"><div class="group"><button class="cell link" data-act="backup-save">Sicherung speichern</button></div></div>' +
+    '<div class="sect"><div class="group">' + kvRow("Stücke", items.length) + kvRow("Termine", DB.events.length) + kvRow("Kits", DB.kits.length) + "</div></div></div></div>";
+}
+function download(name, blob) {
+  var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function saveBackup() {
+  var data = { app: "daro-inventar", version: 1, saved: new Date().toISOString(), data: DB };
+  try { download("Daro-Inventar-Sicherung-" + todayIso() + ".json", new Blob([JSON.stringify(data)], { type: "application/json" })); closeLayer(); toast("Gespeichert"); }
+  catch (e) { toast("Speichern ging nicht"); }
+}
+
+// ---------- Kleinkram ----------
+var tT;
+function toast(m) {
+  var old = document.querySelector(".toast"); if (old) old.remove();
+  var t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); t.textContent = m; document.body.appendChild(t);
+  clearTimeout(tT); tT = setTimeout(function () { t.remove(); }, 2400);
+}
+function topOf(type) { var t = UI.stack[UI.stack.length - 1]; return t && t.type === type ? t : null; }
+function current() { var t = topOf("item"); return t ? byId(t.id) : null; }
+function currentEv() { var t = topOf("event"); return t ? evById(t.id) : null; }
+function scrollTopAll() { window.scrollTo(0, 0); document.getElementById("dpane").scrollTop = 0; }
+
+document.addEventListener("click", function (e) {
+  var b = e.target.closest("[data-act],[data-tab]"); if (!b || b.disabled) return;
+  if (b.dataset.tab) { UI.tab = b.dataset.tab; UI.stack = []; UI.edit = false; render(); scrollTopAll(); return; }
+  var a = b.dataset.act, x = current(), ev = currentEv();
+  if (a === "close-bg") { if (e.target === b) { closeLayer(); PK = null; } return; }
+  if (PK && handlePicker(a, b)) return;
+  if (a === "item") { if (wide.matches && !b.closest("#dpane")) UI.stack = []; UI.stack.push({ type: "item", id: Number(b.dataset.id) }); UI.edit = false; UI.more = false; render(); scrollTopAll(); }
+  else if (a === "group") { UI.stack = [{ type: "group", key: b.dataset.k }]; UI.edit = false; render(); scrollTopAll(); }
+  else if (a === "event") { if (wide.matches && !b.closest("#dpane")) UI.stack = []; UI.stack.push({ type: "event", id: b.dataset.id }); render(); scrollTopAll(); }
+  else if (a === "back") { if (UI.edit && x) saveEdit(x); UI.edit = false; UI.more = false; UI.stack.pop(); render(); }
+  else if (a === "filter") { UI.filter = UI.filter === b.dataset.f ? null : b.dataset.f; UI.stack = []; render(); }
+  else if (a === "goto") { UI.tab = "bestand"; UI.filter = b.dataset.f; UI.q = ""; UI.stack = []; render(); scrollTopAll(); }
+  else if (a === "cat") { UI.tab = "bestand"; UI.filter = "alle"; UI.q = b.dataset.k; UI.stack = []; render(); scrollTopAll(); }
+  else if (a === "zustand" && x) { var z = b.dataset.z; if (z !== x.zustand) { var vz = x.zustand; x.zustand = z; log(x, "Zustand: " + z + " (vorher " + vz + ")"); persist(); render(); toast("Zustand: " + z); } }
+  else if (a === "note" && x) { var t = document.getElementById("f-note").value.trim(); if (!t) { toast("Erst etwas eintippen"); return; } log(x, t); persist(); render(); toast("Eingetragen"); }
+  else if (a === "edit" && x) { if (UI.edit) { if (saveEdit(x)) { UI.edit = false; render(); } } else { UI.edit = true; render(); } }
+  else if (a === "del" && x) document.getElementById("delbox").innerHTML = '<div class="pad" style="padding:10px 0 0"><div class="hint" style="padding:0">Nr. ' + pad(x.id) + ' wirklich löschen?</div><button class="btn danger" data-act="del-yes">Endgültig löschen</button></div>';
+  else if (a === "del-yes" && x) { items = items.filter(function (y) { return y.id !== x.id; }); DB.events.forEach(function (v) { v.items = v.items.filter(function (id) { return id !== x.id; }); }); persist(); UI.edit = false; UI.stack.pop(); render(); toast("Gelöscht"); }
+  else if (a === "book" && x) openEventForm(null, x.id);
+  else if (a === "book-into" && x) { var v = evById(b.dataset.ev), r = bookWithAcc(v, [x.id]); persist(); closeLayer(); render(); toast(r.ok.length ? "Gebucht" : "Nicht möglich"); }
+  else if (a === "new-ev") openEventForm(null, null);
+  else if (a === "edit-ev" && ev) openEventForm(ev, null);
+  else if (a === "save-ev") saveEventForm(b.dataset.id, b.dataset.book);
+  else if (a === "del-ev") { var de = evById(b.dataset.id); if (b.dataset.sure) { de.items.forEach(function (id) { var y = byId(id); if (y) log(y, "Buchung entfernt: " + de.name); }); DB.events = DB.events.filter(function (v) { return v !== de; }); persist(); closeLayer(); UI.stack = []; render(); toast("Veranstaltung gelöscht"); } else { b.dataset.sure = "1"; b.textContent = "Wirklich löschen? Nochmal tippen"; } }
+  else if (a === "ev-add" && ev) {
+    var inp = document.getElementById("ev-add"), pk = document.getElementById("ev-pk");
+    var ids = [], badTok = [];
+    if (inp.value.trim()) { var pr = parseIds(inp.value); ids = pr.ids; badTok = pr.bad; }
+    if (pk && pk.value) items.forEach(function (y) { if (y.paket === pk.value) ids.push(y.id); });
+    if (!ids.length && !badTok.length) { toast("Nummern eingeben oder Paket wählen"); return; }
+    var res = bookWithAcc(ev, ids); persist();
+    UI.msg = blockedHtml(res) + (badTok.length ? '<div class="err">Nicht verstanden: ' + esc(badTok.join(", ")) + "</div>" : "");
+    render(); var t2 = resultText(res); if (t2) toast(t2 + accText(res.acc));
+  }
+  else if (a === "ev-rm" && ev) { var id = Number(b.dataset.id); ev.items = ev.items.filter(function (i) { return i !== id; }); var y = byId(id); if (y) log(y, "Buchung entfernt: " + ev.name); persist(); render(); toast("Nr. " + pad(id) + " entfernt"); }
+  else if (a === "ev-pick" && ev) openPicker("event", ev.id);
+  else if (a === "ev-kitmenu" && ev) openKitMenu();
+  else if (a === "ev-kit" && ev) { closeLayer(); var kr = addKitToEvent(ev, kitById(b.dataset.k)); persist(); UI.msg = blockedHtml(kr) + (kr.short.length ? '<div class="err">Nicht genug frei: ' + kr.short.map(esc).join(", ") + "</div>" : ""); render(); toast(kr.ok.length ? kr.ok.length + " gebucht" : "Nichts frei"); }
+  else if (a === "new-kit") openNameSheet("Neues Kit", "", "save-kit-new");
+  else if (a === "rename-kit") { var kk = kitById(topOf("kit").id); openNameSheet("Kit umbenennen", kk.name, "save-kit-name"); }
+  else if (a === "save-kit-new" || a === "save-kit-name") { var nm = document.getElementById("nm").value.trim(); if (!nm) { toast("Bitte einen Namen eingeben"); return; } closeLayer(); if (a === "save-kit-new") { var nk = { id: "k" + Date.now(), name: nm, entries: [] }; DB.kits.push(nk); UI.tab = "kits"; UI.stack = [{ type: "kit", id: nk.id }]; persist(); render(); openPicker("kit", nk.id); } else { kitById(topOf("kit").id).name = nm; persist(); render(); } }
+  else if (a === "del-kit") { if (b.dataset.sure) { var dk = topOf("kit").id; DB.kits = DB.kits.filter(function (k) { return k.id !== dk; }); persist(); UI.stack = []; render(); toast("Kit gelöscht"); } else { b.dataset.sure = "1"; b.textContent = "Wirklich löschen? Nochmal tippen"; } }
+  else if (a === "kit") { if (wide.matches) UI.stack = []; UI.stack.push({ type: "kit", id: b.dataset.id }); render(); scrollTopAll(); }
+  else if (a === "kit-pick") openPicker("kit", topOf("kit").id);
+  else if (a === "step" && b.dataset.scope === "kit") { var kt = kitById(topOf("kit").id), en = kt.entries.filter(function (x) { return x.k === b.dataset.k; })[0]; if (en) { en.n += Number(b.dataset.d); if (en.n <= 0) kt.entries = kt.entries.filter(function (x) { return x !== en; }); persist(); render(); } }
+  else if (a === "auto-ev" && ev) { var ar = autoEvent(ev); persist(); UI.msg = ar.still.length ? '<div class="err">Nicht genug frei: ' + ar.still.map(esc).join(", ") + "</div>" : ""; render(); toast(ar.added.length ? ar.added.length + " ergänzt" : "Nichts frei"); }
+  else if (a === "auto-kit") { var ak = kitById(topOf("kit").id), kr2 = autoKit(ak); persist(); UI.msg = kr2.still.length ? '<div class="err">Nicht genug im Bestand: ' + kr2.still.map(esc).join(", ") + "</div>" : ""; render(); toast(kr2.added ? kr2.added + " ergänzt" : "Nichts ergänzt"); }
+  else if (a === "kit-add") {
+    var kk2 = kitById(topOf("kit").id), pr2 = parseIds(document.getElementById("kit-add").value), cnt2 = 0, miss2 = [];
+    pr2.ids.forEach(function (id) { var y = byId(id); if (!y) { miss2.push(pad(id)); return; } var key = typKey(y), en = kk2.entries.filter(function (z) { return z.k === key; })[0], max = items.filter(function (z) { return typKey(z) === key; }).length; if (en) { if (en.n < max) { en.n++; cnt2++; } } else { kk2.entries.push({ k: key, n: 1 }); cnt2++; } });
+    var an2 = accOnlyKit(kk2); persist();
+    UI.msg = (miss2.length ? '<div class="err">Gibt es nicht: ' + miss2.join(", ") + "</div>" : "") + (pr2.bad.length ? '<div class="err">Nicht verstanden: ' + esc(pr2.bad.join(", ")) + "</div>" : "");
+    render(); toast(cnt2 + " hinzugefügt" + (an2 ? ", " + an2 + " Zubehör" : ""));
+  }
+  else if (a === "print-ev" && ev) openPackliste(ev.name, range(ev), eventList(ev).sort(function (p, q) { return p.x.id - q.x.id; }), true, bedarf(eventList(ev)));
+  else if (a === "print-kit") { var pk2 = kitById(topOf("kit").id); openPackliste(pk2.name, "Kit", kitList(pk2), false, bedarf(kitList(pk2))); }
+  else if (a === "print") { try { window.print(); } catch (er) { toast("Drucken geht hier nicht. Datei im Browser öffnen."); } }
+  else if (a === "ev-open") { UI.evOpen[b.dataset.k] = !UI.evOpen[b.dataset.k]; render(); }
+  else if (a === "settings") openSettings();
+  else if (a === "backup-save") saveBackup();
+  else if (a === "more") { UI.more = true; render(); }
+  else if (a === "check-all") { UI.checkAll = !UI.checkAll; render(); }
+  else if (a === "new") openNew();
+  else if (a === "close") closeLayer();
+  else if (a === "create") createNew();
+  else if (a === "connect") connect();
+  else if (a === "sync-now") syncNow();
+  else if (a === "disconnect") disconnect(b);
+});
+var qT;
+document.addEventListener("input", function (e) {
+  if (e.target.id === "q") {
+    clearTimeout(qT); var el = e.target;
+    qT = setTimeout(function () { UI.q = el.value; var pos = el.selectionStart; render(); var n = document.getElementById("q"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (er) {} } }, 150);
+  }
+  if (e.target.id === "n-cnt") {
+    var c = parseInt(e.target.value, 10) || 1, next = items.reduce(function (m, x) { return Math.max(m, x.id); }, 0) + 1;
+    document.getElementById("n-info").textContent = c > 1 ? "Bekommt Nr. " + pad(next) + " bis " + pad(next + c - 1) + ". Diese Nummern kommen auf die Etiketten." : "Bekommt Nr. " + pad(next) + ". Diese Nummer kommt aufs Etikett.";
+  }
+});
+document.addEventListener("change", function (e) {
+  if (e.target.id === "n-tpl") { var t = byId(parseInt(e.target.value, 10)); if (t) { document.getElementById("n-fields").innerHTML = newFields(t); toast("Daten von Nr. " + pad(t.id) + " übernommen"); } else if (e.target.value) toast("Nummer nicht gefunden"); }
+  if (e.target.dataset && e.target.dataset.p) { var px = current(); if (px) { var pp = JSON.parse(JSON.stringify(prof(px))); var f = e.target.dataset.p; pp[f] = f === "dmx" ? e.target.value === "1" : f === "xlr" ? Number(e.target.value) : e.target.value; DB.profiles[typKey(px)] = pp; persist(); toast("Gespeichert"); render(); } }
+  if (e.target.id === "ev-von") { var bi = document.getElementById("ev-bis"); if (bi && bi.value < e.target.value) bi.value = e.target.value; }
+});
+document.addEventListener("keydown", function (e) {
+  if (e.target.id === "q" && e.key === "Enter") { var v = e.target.value.trim(); if (/^\d+$/.test(v) && byId(Number(v))) { e.target.blur(); UI.more = false; UI.edit = false; UI.stack = [{ type: "item", id: Number(v) }]; render(); scrollTopAll(); } }
+  if (e.target.id === "kit-add" && e.key === "Enter") { var kb = document.querySelector('[data-act="kit-add"]'); if (kb) kb.click(); }
+  if (e.target.id === "nm" && e.key === "Enter") { var sb = document.querySelector('[data-act^="save-kit"]'); if (sb) sb.click(); }
+  if (e.target.id === "ev-add" && e.key === "Enter") { var btn = document.querySelector('[data-act="ev-add"]'); if (btn) btn.click(); }
+  if (e.target.id === "c-url" && e.key === "Enter") connect();
+  if (e.key === "Escape") closeLayer();
+});
+wide.addEventListener("change", render);
+render();
+startSync();
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(function () {});
+</script>
+</body>
+</html>
