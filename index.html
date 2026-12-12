@@ -3,12 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f2f2f7">
-<title>Daro Inventar</title>
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="description" content="Technik-Inventar von DaRo VT">
+<meta name="apple-mobile-web-app-title" content="Inventar">
+<meta name="mobile-web-app-capable" content="yes">
+<title>DaRo VT Inventar</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<script>try{var th=localStorage.getItem("daro-inventar-theme");if(th==="light"||th==="dark")document.documentElement.setAttribute("data-theme",th);}catch(e){}</script>
 <style>
 /* System-UI wie native Apps: gruppierte Listen, Haarlinien, eine Akzentfarbe. Mobil: Tab-Leiste unten. Desktop: Seitenleiste, Liste und Detail nebeneinander. */
 :root{
@@ -189,13 +194,23 @@ textarea.field{resize:vertical;min-height:70px}
 .hero .num{font-family:var(--font);font-size:14px;font-weight:500}
 .idtag{color:var(--ink3)}
 .stat .k .dot,.legend .dot{display:none}
+.seg button{text-transform:capitalize}
+.cap{text-transform:capitalize}
+.when{font-size:12px;font-weight:600;color:var(--ink2);background:var(--surface2);border-radius:6px;padding:1px 6px}
+.when.now{color:var(--accent);background:var(--accent-bg)}
+.when.soon{color:var(--warn);background:var(--warn-bg)}
+.side .brand small{display:block;font-weight:500;font-size:12px;color:var(--ink2);margin-top:1px}
+.summary{display:flex;flex-wrap:wrap;gap:6px;padding:4px 20px 0}
+.summary span{font-size:13px;border-radius:999px;padding:3px 10px;background:var(--surface);color:var(--ink2)}
+.summary .bad{color:var(--bad)}.summary .now{color:var(--accent)}.summary .ok{color:var(--ok)}
+.cell[disabled]{cursor:default}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
 <div class="app">
   <nav class="side" aria-label="Bereiche">
-    <div class="brand">Daro Events · Inventar</div>
+    <div class="brand">DaRo VT<small>Inventar</small></div>
     <button data-tab="bestand" id="s-bestand"></button>
     <button data-tab="termine" id="s-termine"></button>
     <button data-tab="kits" id="s-kits"></button>
@@ -238,7 +253,8 @@ function load() {
 }
 DB.events = DB.events || []; DB.kits = DB.kits || []; DB.profiles = DB.profiles || {};
 function saveLocal() { DB.items = items; try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) {} }
-function persist() { saveLocal(); queueChanges(); }
+var REV = 0;
+function persist() { REV++; saveLocal(); queueChanges(); }
 function byId(id) { for (var i = 0; i < items.length; i++) if (items[i].id === id) return items[i]; return null; }
 function evById(id) { for (var i = 0; i < DB.events.length; i++) if (DB.events[i].id === id) return DB.events[i]; return null; }
 function pad(n) { return String(n).padStart(3, "0"); }
@@ -253,6 +269,14 @@ function problem(x) { return x.zustand !== "funktioniert"; }
 function todayIso() { var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
 function dt(iso) { var p = String(iso).split("-"); return p.length === 3 ? p[2] + "." + p[1] + "." + p[0] : iso; }
 function dShort(iso) { var p = String(iso).split("-"); return p.length === 3 ? p[2] + "." + p[1] + "." : iso; }
+function dayNum(iso) { var p = String(iso).split("-"); return Date.UTC(+p[0], +p[1] - 1, +p[2]) / 864e5; }
+function whenTag(e) {
+  var st = evStatus(e);
+  if (st === "läuft") return '<span class="when now">läuft</span>';
+  if (st === "vorbei") return "";
+  var d = dayNum(e.von) - dayNum(todayIso());
+  return '<span class="when' + (d <= 3 ? " soon" : "") + '">' + (d === 1 ? "morgen" : "in " + d + " Tagen") + "</span>";
+}
 function range(e) { return e.von === e.bis ? dt(e.von) : (e.von.slice(0, 4) === e.bis.slice(0, 4) ? dShort(e.von) : dt(e.von)) + " bis " + dt(e.bis); }
 function farbe(x) {
   if (FARB_CATS.indexOf(x.kat) < 0 || x.laenge == null) return null;
@@ -296,18 +320,19 @@ function parseIds(s) {
 }
 // Fügt Stücke einer Veranstaltung hinzu. Gibt zurück, was geklappt hat und was nicht.
 function addToEvent(e, ids) {
-  var ok = [], blocked = [], missing = [], dup = [];
+  var ok = [], blocked = [], missing = [], dup = [], defekt = [];
   ids.forEach(function (id) {
     var x = byId(id);
     if (!x) { missing.push(id); return; }
     if (e.items.indexOf(id) >= 0) { dup.push(id); return; }
+    if (x.zustand === "defekt") { defekt.push(id); return; }
     var c = conflictFor(id, e, e.id);
     if (c) { blocked.push({ id: id, ev: c }); return; }
     e.items.push(id); ok.push(id);
     log(x, "Gebucht für " + e.name + " (" + range(e) + ")");
   });
   e.items.sort(function (a, b) { return a - b; });
-  return { ok: ok, blocked: blocked, missing: missing, dup: dup };
+  return { ok: ok, blocked: blocked, missing: missing, dup: dup, defekt: defekt };
 }
 function resultText(r) {
   var parts = [];
@@ -316,11 +341,13 @@ function resultText(r) {
   if (r.missing.length) parts.push(r.missing.map(pad).join(", ") + " gibt es nicht");
   return parts.join(", ");
 }
-function blockedHtml(r) {
-  if (!r.blocked.length) return "";
-  return '<div class="err">Belegt: ' + r.blocked.map(function (b) {
+function blockedHtml(r, lead) {
+  var h = "";
+  if (r.blocked && r.blocked.length) h += '<div class="err">' + (lead || "Schon belegt, nicht gebucht:") + " " + r.blocked.map(function (b) {
     return pad(b.id) + " (" + esc(b.ev.name) + ")";
   }).join(", ") + "</div>";
+  if (r.defekt && r.defekt.length) h += '<div class="err">Defekt, nicht gebucht: ' + r.defekt.map(pad).join(", ") + "</div>";
+  return h;
 }
 
 // ---------- Zustand der Oberfläche ----------
@@ -346,7 +373,7 @@ function render() {
   if (wide.matches) {
     pane.className = "pane";
     pane.innerHTML = listView();
-    dpane.innerHTML = top ? stackView(top, true) : '<div class="empty">' + (UI.tab === "termine" ? "Veranstaltung links auswählen." : UI.tab === "kits" ? "Kit links auswählen." : "Stück oder Gruppe links auswählen.") + "</div>";
+    dpane.innerHTML = top ? stackView(top, true) : '<div class="empty">' + (UI.tab === "termine" ? "Termin links auswählen." : UI.tab === "kits" ? "Kit links auswählen." : "Stück oder Gruppe links auswählen.") + "</div>";
   } else {
     pane.className = "pane";
     pane.innerHTML = top ? stackView(top, false) : listView();
@@ -389,16 +416,18 @@ function vBestand() {
     '<div class="chips">' + [["alle", "Alle"], ["probleme", "Probleme"], ["unterwegs", "Unterwegs"]].map(function (c) {
       return '<button class="chip" data-act="filter" data-f="' + c[0] + '" aria-pressed="' + (UI.filter === c[0]) + '">' + c[1] + '<span class="n">' + n[c[0]] + "</span></button>";
     }).join("") + "</div></div>";
-  var q = UI.q.trim();
-  if (!q && !UI.filter) return h;
+  return h + '<div id="b-res">' + bestandResults() + "</div>";
+}
+function bestandResults() {
+  var h = "", q = UI.q.trim();
+  if (!q && !UI.filter) return "";
   var list = items.filter(filterFn);
   if (/^\d+$/.test(q)) {
     var hit = byId(Number(q));
-    return h + '<div class="sect"><div class="group">' + (hit ? itemCell(hit) : '<div class="cell"><div class="body"><div class="t">Nr. ' + esc(pad(q)) + " gibt es nicht</div></div></div>") + "</div></div>";
+    return '<div class="sect"><div class="group">' + (hit ? itemCell(hit) : '<div class="cell"><div class="body"><div class="t">Nr. ' + esc(pad(q)) + " gibt es nicht</div></div></div>") + "</div></div>";
   }
-  if (!list.length) return h + '<div class="empty">Nichts gefunden.</div>';
+  if (!list.length) return '<div class="empty">' + (UI.filter === "probleme" && !q ? "Keine Probleme" : UI.filter === "unterwegs" && !q ? "Gerade nichts unterwegs" : "Nichts gefunden") + "</div>";
   var flat = q || UI.filter !== "alle";
-  if (!list.length) return h + '<div class="empty">Nichts</div>';
   var groups = {};
   list.forEach(function (x) { (groups[x.kat] = groups[x.kat] || []).push(x); });
   CATS.concat(Object.keys(groups).filter(function (k) { return CATS.indexOf(k) < 0; })).forEach(function (cat) {
@@ -443,7 +472,7 @@ function vGroup(k, isWide) {
   h += '<div class="sect"><div class="sect-h"><span>Stücke</span></div><div class="group">' + p.map(function (x) {
     var ne = nowEvent(x), next = eventsOf(x.id).filter(function (e) { return evStatus(e) === "geplant"; })[0];
     var line = [ne ? ne.name : "", !ne && next ? "ab " + dShort(next.von) + " " + next.name : "", x.notiz].filter(Boolean).join(" · ");
-    return '<button class="cell" data-act="item" data-id="' + x.id + '"><span class="idtag">' + pad(x.id) + '</span><span class="body"><div class="t"><span class="dot d-' + x.zustand + '"></span> ' + x.zustand + "</div>" + (line ? '<div class="s">' + esc(line) + "</div>" : "") + '</span><span class="end">' + (ne ? '<span class="dot" style="background:var(--accent)"></span>' : "") + IC.chev + "</span></button>";
+    return '<button class="cell" data-act="item" data-id="' + x.id + '"><span class="idtag">' + pad(x.id) + '</span><span class="body"><div class="t"><span class="dot d-' + x.zustand + '"></span> <span class="cap">' + x.zustand + "</span></div>" + (line ? '<div class="s">' + esc(line) + "</div>" : "") + '</span><span class="end">' + (ne ? '<span class="dot" style="background:var(--accent)"></span>' : "") + IC.chev + "</span></button>";
   }).join("") + "</div></div>";
   return h;
 }
@@ -459,7 +488,7 @@ function vItem(x, isWide) {
     return '<button class="' + z + '" data-act="zustand" data-z="' + z + '" aria-pressed="' + (x.zustand === z) + '">' + z + "</button>";
   }).join("") + "</div></div>";
   var evs = eventsOf(x.id).filter(function (e) { return evStatus(e) !== "vorbei"; });
-  h += '<div class="sect"><div class="group">' + (evs.length ? "" : '<div class="kv"><span class="k">Frei</span><span class="v"></span></div>') +
+  h += '<div class="sect"><div class="group">' + (evs.length ? "" : '<div class="kv"><span class="k">Nicht gebucht</span><span class="v"></span></div>') +
     evs.map(function (e) {
       return '<button class="cell" data-act="event" data-id="' + e.id + '"><span class="body"><div class="t">' + esc(e.name) + '</div></span><span class="end">' + (evStatus(e) === "läuft" ? '<span class="dot" style="background:var(--accent)"></span>' : "") + range(e) + IC.chev + "</span></button>";
     }).join("") + '<button class="cell link" data-act="book">Buchen</button></div></div>';
@@ -473,7 +502,7 @@ function vItem(x, isWide) {
   if (!UI.edit && !UI.more) return h + '<div class="sect"><div class="group"><button class="cell link" data-act="more">Mehr anzeigen</button></div></div>';
   h += '<div class="sect"><div class="sect-h"><span>Details</span></div><div class="group">' + rows.map(function (r) {
     if (UI.edit) {
-      if (r[3] === "select") return '<label class="kv"><span class="k">' + r[0] + '</span><select data-f="' + r[1] + '">' + CATS.map(function (c) { return "<option" + (c === r[2] ? " selected" : "") + ">" + esc(c) + "</option>"; }).join("") + "</select></label>";
+      if (r[3] === "select") return '<label class="kv"><span class="k">' + r[0] + '</span><select data-f="' + r[1] + '">' + (CATS.indexOf(r[2]) < 0 && r[2] ? [r[2]] : []).concat(CATS).map(function (c) { return "<option" + (c === r[2] ? " selected" : "") + ">" + esc(c) + "</option>"; }).join("") + "</select></label>";
       return '<label class="kv"><span class="k">' + r[0] + '</span><input data-f="' + r[1] + '" value="' + esc(r[2]) + '"' + (r[3] === "num" ? ' inputmode="decimal"' : "") + "></label>";
     }
     if (r[2] == null || r[2] === "") return "";
@@ -495,13 +524,14 @@ function vItem(x, isWide) {
 }
 
 function saveEdit(x) {
-  var old = JSON.stringify(x), oldKey = typKey(x), oldPrice = hasPrice(x) ? x.preis : null, bad = false;
-  document.querySelectorAll("[data-f]").forEach(function (el) {
+  var old = JSON.stringify(x), oldKey = typKey(x), oldPrice = hasPrice(x) ? x.preis : null, bad = false, vals = [];
+  document.querySelectorAll("input[data-f],select[data-f]").forEach(function (el) {
     var f = el.dataset.f, v = el.value.trim();
-    if (["laenge", "qs", "preis"].indexOf(f) >= 0) { v = parseNum(v); if (typeof v === "number" && isNaN(v)) { bad = true; return; } }
-    if (v === "" || v == null) delete x[f]; else x[f] = v;
+    if (["laenge", "qs", "preis"].indexOf(f) >= 0) { v = parseNum(v); if (typeof v === "number" && (isNaN(v) || v < 0)) { bad = true; el.focus(); return; } }
+    vals.push([f, v]);
   });
   if (bad) { toast("Zahlen bitte so: 7,90"); return false; }
+  vals.forEach(function (fv) { if (fv[1] === "" || fv[1] == null) delete x[fv[0]]; else x[fv[0]] = fv[1]; });
   if (!x.bez) x.bez = "Ohne Namen";
   var newPrice = hasPrice(x) ? x.preis : null, all = document.getElementById("f-all");
   if (newPrice !== oldPrice && all && all.checked) items.forEach(function (y) { if (y.id !== x.id && typKey(y) === oldKey) { if (newPrice == null) delete y.preis; else y.preis = newPrice; } });
@@ -511,7 +541,7 @@ function saveEdit(x) {
 
 // ---------- Veranstaltungen ----------
 function vTermine() {
-  var h = '<div class="nav"><div class="navrow"><span></span><button class="navbtn" data-act="new-ev" aria-label="Neue Veranstaltung">' + IC.plus + '</button></div><div class="bigtitle">Termine</div></div>';
+  var h = '<div class="nav"><div class="navrow"><span></span><button class="navbtn" data-act="new-ev" aria-label="Neuer Termin">' + IC.plus + '</button></div><div class="bigtitle">Termine</div></div>';
   if (!DB.events.length) return h + '<div class="empty">Keine Termine<br><br><button class="btn" data-act="new-ev">Termin anlegen</button></div>';
   var sorted = DB.events.slice().sort(function (a, b) { return a.von < b.von ? -1 : a.von > b.von ? 1 : 0; });
   [["läuft", "Läuft gerade"], ["geplant", "Geplant"], ["vorbei", "Vorbei"]].forEach(function (g) {
@@ -524,16 +554,21 @@ function vTermine() {
 }
 function evCell(e) {
   var bad = e.items.filter(function (id) { var x = byId(id); return x && problem(x); }).length;
-  return '<button class="cell' + selCls("event", e.id) + '" data-act="event" data-id="' + e.id + '"><span class="body"><div class="t">' + esc(e.name) + '</div><div class="s"><span>' + range(e) + "</span><span>" + e.items.length + " Stück</span></div></span>" +
-    '<span class="end">' + (bad ? '<span class="dot d-teildefekt"></span>' : "") + (evStatus(e) === "läuft" ? '<span class="dot" style="background:var(--accent)"></span>' : "") + IC.chev + "</span></button>";
+  return '<button class="cell' + selCls("event", e.id) + '" data-act="event" data-id="' + e.id + '"><span class="body"><div class="t">' + esc(e.name) + '</div><div class="s"><span>' + range(e) + "</span><span>" + e.items.length + " Stück</span>" + whenTag(e) + "</div></span>" +
+    '<span class="end">' + (bad ? '<span class="dot d-teildefekt" title="Problem"></span>' : "") + IC.chev + "</span></button>";
 }
 function paketNames() { var s = {}; items.forEach(function (x) { if (x.paket) s[x.paket] = (s[x.paket] || 0) + 1; }); return Object.keys(s).sort().map(function (k) { return [k, s[k]]; }); }
 function vEvent(e, isWide) {
   if (!e) { UI.stack.pop(); return listView(); }
   var h = '<div class="nav"><div class="navrow">' + backBtn(isWide) + '<span style="display:flex;gap:16px">' + (e.items.length ? '<button class="navbtn" data-act="print-ev">Packliste</button>' : "") + '<button class="navbtn" data-act="edit-ev">Bearbeiten</button></span></div></div>';
-  h += '<div class="hero"><div class="num" style="font-family:var(--font)">' + range(e) + (evStatus(e) === "läuft" ? " · läuft" : "") + "</div><h1>" + esc(e.name) + '</h1><div class="s"><span>' + e.items.length + " Stück</span></div></div>";
+  var bEv = bedarf(eventList(e), evAvail(e)), fehlt = bEv.acc.concat(bEv.rows).filter(function (r) { return r.have < r.need; }).length;
+  var probs = e.items.filter(function (id) { var x = byId(id); return x && problem(x); }).length;
+  h += '<div class="hero"><div class="num" style="font-family:var(--font)">' + range(e) + "</div><h1>" + esc(e.name) + "</h1></div>";
+  var st = evStatus(e), dd = dayNum(e.von) - dayNum(todayIso());
+  h += '<div class="summary">' + (st === "läuft" ? '<span class="now">läuft</span>' : st === "vorbei" ? "<span>vorbei</span>" : "<span>" + (dd === 1 ? "morgen" : "in " + dd + " Tagen") + "</span>") + "<span>" + e.items.length + " Stück</span>" + (probs ? '<span class="bad">' + probs + " mit Problem</span>" : "") +
+    (e.items.length ? (fehlt ? '<span class="bad">Kabel/Zubehör fehlt</span>' : '<span class="ok">Kabel vollständig</span>') : "") + "</div>";
   h += addBox("ev", DB.kits.length);
-  h += checkHtml(bedarf(eventList(e)), "ev", eventList(e));
+  h += checkHtml(bEv, "ev", eventList(e));
   if (e.items.length) {
     var by = {};
     e.items.forEach(function (id) { var x = byId(id); if (x) (by[x.kat] = by[x.kat] || []).push(x); });
@@ -594,13 +629,14 @@ function saveEventForm(evId, bookId) {
   if (evId) {
     var e = evById(evId);
     var clashes = e.items.map(function (id) { var c = conflictFor(id, span, e.id); return c ? { id: id, ev: c } : null; }).filter(Boolean);
-    if (clashes.length) { err.innerHTML = blockedHtml({ blocked: clashes }).replace("Nicht gebucht, weil schon vergeben:", "Neuer Zeitraum geht nicht, diese Stücke sind dann schon vergeben:"); return; }
+    if (clashes.length) { err.innerHTML = blockedHtml({ blocked: clashes }, "Neuer Zeitraum geht nicht, diese Stücke sind dann schon woanders gebucht:"); return; }
     e.name = name; e.von = von; e.bis = bis; persist(); closeLayer(); render(); toast("Gespeichert"); return;
   }
   var ne = { id: "e" + Date.now(), name: name, von: von, bis: bis, items: [] };
   if (bookId) {
     var c = conflictFor(Number(bookId), span, null);
     if (c) { err.innerHTML = '<div class="err">Nr. ' + pad(bookId) + " ist in dem Zeitraum schon gebucht: " + esc(c.name) + " (" + range(c) + ")</div>"; return; }
+    var bx = byId(Number(bookId)); if (bx && bx.zustand === "defekt") { err.innerHTML = '<div class="err">Nr. ' + pad(bookId) + " ist defekt.</div>"; return; }
   }
   DB.events.push(ne);
   if (bookId) addToEvent(ne, [Number(bookId)]);
@@ -710,7 +746,9 @@ function outlets(x) {
   if (/viereckig/.test(b)) return 6;
   return 0;
 }
-function bedarf(list) {
+// avail(y): ist ein Stück, das noch nicht in der Liste ist, für diesen Termin frei? Ohne avail (Kits) zählt der ganze Bestand.
+function evAvail(e) { return function (y) { return e.items.indexOf(y.id) < 0 && !conflictFor(y.id, e, e.id); }; }
+function bedarf(list, avail) {
   var c = { schuko: 0, kg: 0, nt: 0, pc: 0, pcy: 0, dmx: 0, xlr: 0, funk: 0 };
   var have = { sockets: 0, kg: 0, pcs: 0, pcw: 0, pcy: 0, sig: 0, term: 0 };
   var acc = {};
@@ -734,7 +772,7 @@ function bedarf(list) {
   // PowerCon: jede Lampe braucht Strom, entweder per Weiterleitung von der Lampe davor oder per eigenem Schuko-Kabel.
   // Fehlen Weiterleitungen, übernehmen Schuko-Kabel den Rest.
   var wIdeal = Math.max(0, c.pc - chains);
-  var wInv = items.filter(function (y) { return y.bez.indexOf("PowerCon Weiterleitung") === 0 && y.zustand !== "defekt"; }).length;
+  var wInv = items.filter(function (y) { return y.bez.indexOf("PowerCon Weiterleitung") === 0 && y.zustand !== "defekt" && (!avail || avail(y)); }).length + (avail ? have.pcw : 0);
   var wUse = Math.min(wIdeal, Math.max(have.pcw, wInv));
   var sNeed = c.pc ? Math.max(chains, c.pc - wUse) : 0;
   var wNeed = c.pc ? Math.max(0, Math.min(wUse, c.pc - have.pcs)) : 0;
@@ -771,7 +809,7 @@ function rowsFor(b, step) { return step === "acc" ? b.acc : b.rows.filter(functi
 function autoEvent(e) {
   var added = [], still = [];
   STEPS.forEach(function (step) {
-    rowsFor(bedarf(eventList(e)), step).forEach(function (r) {
+    rowsFor(bedarf(eventList(e), evAvail(e)), step).forEach(function (r) {
       var deficit = r.need - r.have; if (deficit <= 0) return;
       var m = r.pool ? r.pool.match : r.acc[1], unit = r.pool && r.pool.unit;
       var cands = items.filter(function (y) { return m(y) && e.items.indexOf(y.id) < 0 && y.zustand !== "defekt" && !conflictFor(y.id, e, e.id); });
@@ -780,7 +818,7 @@ function autoEvent(e) {
     });
   });
   e.items.sort(function (a, c) { return a - c; });
-  var b2 = bedarf(eventList(e));
+  var b2 = bedarf(eventList(e), evAvail(e));
   b2.acc.concat(b2.rows).forEach(function (r) { if (r.have < r.need) still.push((r.need - r.have) + "× " + r.label); });
   return { added: added, still: still };
 }
@@ -807,7 +845,7 @@ function autoKit(k) {
 // Nur das feste Zubehör ergänzen (passiert automatisch beim Hinzufügen von Geräten).
 function accOnlyEvent(e) {
   var added = [];
-  var b = bedarf(eventList(e));
+  var b = bedarf(eventList(e), evAvail(e));
   b.acc.concat(b.rows.filter(function (r) { return r.pool.key === "term"; })).forEach(function (r) {
     var deficit = r.need - r.have; if (deficit <= 0) return;
     var m = r.pool ? r.pool.match : r.acc[1];
@@ -858,7 +896,7 @@ function openPackliste(title, sub2, list, perPiece, check) {
   var miss = check.acc.concat(check.rows).filter(function (r) { return r.have < r.need; });
   var h = '<div class="sheet-bg" data-act="close-bg"><div class="sheet print-sheet" role="dialog" aria-modal="true" aria-label="Packliste" style="max-width:760px">' +
     '<div class="nav no-print" style="position:sticky;top:0"><div class="navrow"><button class="navbtn" data-act="close">Schließen</button><b>Packliste</b><button class="navbtn" data-act="print"><b>Drucken</b></button></div></div>' +
-    '<div class="pl"><div class="pl-h"><div><div class="pl-k">Daro Events · Packliste</div><h2>' + esc(title) + '</h2><div class="pl-s">' + esc(sub2) + "</div></div><div class=\"pl-n\">" + total + "<span>Stück</span></div></div>";
+    '<div class="pl"><div class="pl-h"><div><div class="pl-k">DaRo VT · Packliste</div><h2>' + esc(title) + '</h2><div class="pl-s">' + esc(sub2) + "</div></div><div class=\"pl-n\">" + total + "<span>Stück</span></div></div>";
   if (miss.length) h += '<div class="pl-warn">Achtung, es fehlt noch: ' + miss.map(function (r) { return (r.need - r.have) + "× " + esc(r.label); }).join(", ") + "</div>";
   CATS.concat(Object.keys(by).filter(function (k) { return CATS.indexOf(k) < 0; })).forEach(function (cat) {
     if (!by[cat]) return;
@@ -1089,12 +1127,13 @@ function pull() {
   return flush().then(function () {
     if (SY.queue.length) return false;
     SYS.pulling = true;
+    var rev = REV;
     return api({ token: SY.token, read: true }).then(function (d) {
       SYS.pulling = false;
       if (d && d.error === "login") return false;
       if (!d || !Array.isArray(d.items)) throw new Error("x");
       delete d.ok;
-      if (SY.queue.length) return false;
+      if (SY.queue.length || rev !== REV) return false;
       SYS.err = ""; SY.last = Date.now();
       var sig = JSON.stringify(d);
       if (sig !== SY.sig) {
@@ -1131,7 +1170,7 @@ function startSync() {
 
 // ---------- Anmelden ----------
 function vConnect() {
-  return '<div class="empty" style="padding-top:16vh;max-width:420px;margin:0 auto"><div style="font-size:28px;font-weight:700;color:var(--ink);margin-bottom:22px">Daro Inventar</div>' +
+  return '<div class="empty" style="padding-top:16vh;max-width:420px;margin:0 auto"><div style="font-size:28px;font-weight:700;color:var(--ink);letter-spacing:-.02em">DaRo VT</div><div style="font-size:15px;color:var(--ink2);margin:2px 0 22px">Inventar</div>' +
     '<input class="field" id="c-pw" type="password" placeholder="Passwort" autocomplete="current-password">' +
     '<div id="c-err"></div><br><button class="btn" data-act="connect" style="width:100%">Anmelden</button>' +
     (SY.queue.length ? '<div class="hint" style="padding:14px 0 0">' + SY.queue.length + " Änderungen warten auf die Anmeldung</div>" : "") + '<div style="margin-top:28px;font-size:13px;color:var(--ink2)"><a href="https://darovt.de/impressum.html" style="color:inherit">Impressum</a> · <a href="https://darovt.de/datenschutz.html" style="color:inherit">Datenschutz</a></div>' + "</div>";
@@ -1148,7 +1187,7 @@ function connect() {
       return fail(msg[r && r.error] || "Anmelden ging nicht.");
     }
     SY.token = r.token; sySave();
-    if (SY.snap) { render(); startSync(); pull(); return; }
+    if (SY.snap) { render(); if (SYS.started) pull(); else startSync(); return; }
     // Erstes Mal auf diesem Gerät: Stand holen, lokale Termine und Kits mitnehmen
     return api({ token: SY.token, read: true }).then(function (d) {
       if (!d || !Array.isArray(d.items)) throw new Error("x");
@@ -1161,7 +1200,7 @@ function connect() {
       if (!DB.kits.length && oldKits && oldKits.length) DB.kits = oldKits;
       DB.profiles = Object.assign({}, oldProf || {}, DB.profiles);
       persist();
-      render(); startSync();
+      render(); if (SYS.started) pull(); else startSync();
       toast(items.length + " Stücke geladen");
     });
   }).catch(function () { fail(navigator.onLine ? "Tabelle nicht erreichbar." : "Kein Internet."); });
@@ -1191,8 +1230,18 @@ function openSettings() {
     kvRow("Status", SYS.err || "verbunden") + kvRow("Abgeglichen", whenText(SY.last)) + (SY.queue.length ? kvRow("Wartet", SY.queue.length) : "") +
     '<button class="cell link" data-act="sync-now">Jetzt abgleichen</button>' +
     '<button class="cell link danger" data-act="disconnect">Abmelden</button></div></div>' +
+    '<div class="sect"><div class="sect-h"><span>Darstellung</span></div><div class="seg" role="group" aria-label="Darstellung">' + [["system", "System"], ["light", "Hell"], ["dark", "Dunkel"]].map(function (o) {
+      return '<button data-act="theme" data-v="' + o[0] + '" aria-pressed="' + (themeNow() === o[0]) + '">' + o[1] + "</button>";
+    }).join("") + "</div></div>" +
     '<div class="sect"><div class="group"><button class="cell link" data-act="backup-save">Sicherung speichern</button></div></div>' +
     '<div class="sect"><div class="group">' + kvRow("Stücke", items.length) + kvRow("Termine", DB.events.length) + kvRow("Kits", DB.kits.length) + "</div></div></div></div>";
+}
+function themeNow() { try { return localStorage.getItem("daro-inventar-theme") || "system"; } catch (e) { return "system"; } }
+function setTheme(v) {
+  try { if (v === "system") localStorage.removeItem("daro-inventar-theme"); else localStorage.setItem("daro-inventar-theme", v); } catch (e) {}
+  if (v === "system") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", v);
+  var dark = v === "dark" || (v === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { m.setAttribute("content", dark ? "#000000" : "#f2f2f7"); if (v !== "system") m.removeAttribute("media"); });
 }
 function download(name, blob) {
   var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
@@ -1200,7 +1249,7 @@ function download(name, blob) {
 }
 function saveBackup() {
   var data = { app: "daro-inventar", version: 1, saved: new Date().toISOString(), data: DB };
-  try { download("Daro-Inventar-Sicherung-" + todayIso() + ".json", new Blob([JSON.stringify(data)], { type: "application/json" })); closeLayer(); toast("Gespeichert"); }
+  try { download("Daro-Inventar-Sicherung-" + todayIso() + ".json", new Blob([JSON.stringify(data)], { type: "application/json" })); closeLayer(); toast("Sicherung liegt in den Downloads"); }
   catch (e) { toast("Speichern ging nicht"); }
 }
 
@@ -1211,6 +1260,8 @@ function toast(m) {
   var t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); t.textContent = m; document.body.appendChild(t);
   clearTimeout(tT); tT = setTimeout(function () { t.remove(); }, 2400);
 }
+// Wer beim Bearbeiten woandershin tippt, dem wird gespeichert statt verworfen.
+function leaveEdit() { var x = current(); if (UI.edit && x && !saveEdit(x)) return false; UI.edit = false; return true; }
 function topOf(type) { var t = UI.stack[UI.stack.length - 1]; return t && t.type === type ? t : null; }
 function current() { var t = topOf("item"); return t ? byId(t.id) : null; }
 function currentEv() { var t = topOf("event"); return t ? evById(t.id) : null; }
@@ -1218,14 +1269,15 @@ function scrollTopAll() { window.scrollTo(0, 0); document.getElementById("dpane"
 
 document.addEventListener("click", function (e) {
   var b = e.target.closest("[data-act],[data-tab]"); if (!b || b.disabled) return;
-  if (b.dataset.tab) { UI.tab = b.dataset.tab; UI.stack = []; UI.edit = false; render(); scrollTopAll(); return; }
+  if (b.dataset.tab) { if (!leaveEdit()) return; UI.tab = b.dataset.tab; UI.stack = []; render(); scrollTopAll(); return; }
   var a = b.dataset.act, x = current(), ev = currentEv();
   if (a === "close-bg") { if (e.target === b) { closeLayer(); PK = null; } return; }
   if (PK && handlePicker(a, b)) return;
-  if (a === "item") { if (wide.matches && !b.closest("#dpane")) UI.stack = []; UI.stack.push({ type: "item", id: Number(b.dataset.id) }); UI.edit = false; UI.more = false; render(); scrollTopAll(); }
-  else if (a === "group") { UI.stack = [{ type: "group", key: b.dataset.k }]; UI.edit = false; render(); scrollTopAll(); }
+  if ((a === "item" || a === "group" || a === "event" || a === "kit" || a === "filter") && !leaveEdit()) return;
+  if (a === "item") { if (wide.matches && !b.closest("#dpane")) UI.stack = []; UI.stack.push({ type: "item", id: Number(b.dataset.id) }); UI.more = false; render(); scrollTopAll(); }
+  else if (a === "group") { UI.stack = [{ type: "group", key: b.dataset.k }]; render(); scrollTopAll(); }
   else if (a === "event") { if (wide.matches && !b.closest("#dpane")) UI.stack = []; UI.stack.push({ type: "event", id: b.dataset.id }); render(); scrollTopAll(); }
-  else if (a === "back") { if (UI.edit && x) saveEdit(x); UI.edit = false; UI.more = false; UI.stack.pop(); render(); }
+  else if (a === "back") { if (!leaveEdit()) return; UI.more = false; UI.stack.pop(); render(); }
   else if (a === "filter") { UI.filter = UI.filter === b.dataset.f ? null : b.dataset.f; UI.stack = []; render(); }
   else if (a === "goto") { UI.tab = "bestand"; UI.filter = b.dataset.f; UI.q = ""; UI.stack = []; render(); scrollTopAll(); }
   else if (a === "cat") { UI.tab = "bestand"; UI.filter = "alle"; UI.q = b.dataset.k; UI.stack = []; render(); scrollTopAll(); }
@@ -1234,21 +1286,20 @@ document.addEventListener("click", function (e) {
   else if (a === "edit" && x) { if (UI.edit) { if (saveEdit(x)) { UI.edit = false; render(); } } else { UI.edit = true; render(); } }
   else if (a === "del" && x) document.getElementById("delbox").innerHTML = '<div class="pad" style="padding:10px 0 0"><div class="hint" style="padding:0">Nr. ' + pad(x.id) + ' wirklich löschen?</div><button class="btn danger" data-act="del-yes">Endgültig löschen</button></div>';
   else if (a === "del-yes" && x) { items = items.filter(function (y) { return y.id !== x.id; }); DB.events.forEach(function (v) { v.items = v.items.filter(function (id) { return id !== x.id; }); }); persist(); UI.edit = false; UI.stack.pop(); render(); toast("Gelöscht"); }
-  else if (a === "book" && x) openEventForm(null, x.id);
-  else if (a === "book-into" && x) { var v = evById(b.dataset.ev), r = bookWithAcc(v, [x.id]); persist(); closeLayer(); render(); toast(r.ok.length ? "Gebucht" : "Nicht möglich"); }
+  else if (a === "book" && x) { if (x.zustand === "defekt") { toast("Defekt, erst reparieren"); return; } openEventForm(null, x.id); }
+  else if (a === "book-into" && x) { var v = evById(b.dataset.ev), r = bookWithAcc(v, [x.id]); persist(); closeLayer(); render(); toast(r.ok.length ? "Gebucht für " + v.name + accText(r.acc) : "Nicht möglich"); }
   else if (a === "new-ev") openEventForm(null, null);
   else if (a === "edit-ev" && ev) openEventForm(ev, null);
   else if (a === "save-ev") saveEventForm(b.dataset.id, b.dataset.book);
-  else if (a === "del-ev") { var de = evById(b.dataset.id); if (b.dataset.sure) { de.items.forEach(function (id) { var y = byId(id); if (y) log(y, "Buchung entfernt: " + de.name); }); DB.events = DB.events.filter(function (v) { return v !== de; }); persist(); closeLayer(); UI.stack = []; render(); toast("Veranstaltung gelöscht"); } else { b.dataset.sure = "1"; b.textContent = "Wirklich löschen? Nochmal tippen"; } }
+  else if (a === "del-ev") { var de = evById(b.dataset.id); if (b.dataset.sure) { de.items.forEach(function (id) { var y = byId(id); if (y) log(y, "Buchung entfernt: " + de.name); }); DB.events = DB.events.filter(function (v) { return v !== de; }); persist(); closeLayer(); UI.stack = []; render(); toast("Termin gelöscht"); } else { b.dataset.sure = "1"; b.textContent = "Wirklich löschen? Nochmal tippen"; } }
   else if (a === "ev-add" && ev) {
-    var inp = document.getElementById("ev-add"), pk = document.getElementById("ev-pk");
+    var inp = document.getElementById("ev-add");
     var ids = [], badTok = [];
     if (inp.value.trim()) { var pr = parseIds(inp.value); ids = pr.ids; badTok = pr.bad; }
-    if (pk && pk.value) items.forEach(function (y) { if (y.paket === pk.value) ids.push(y.id); });
-    if (!ids.length && !badTok.length) { toast("Nummern eingeben oder Paket wählen"); return; }
+    if (!ids.length && !badTok.length) { toast("Erst Nummern eingeben"); inp.focus(); return; }
     var res = bookWithAcc(ev, ids); persist();
     UI.msg = blockedHtml(res) + (badTok.length ? '<div class="err">Nicht verstanden: ' + esc(badTok.join(", ")) + "</div>" : "");
-    render(); var t2 = resultText(res); if (t2) toast(t2 + accText(res.acc));
+    render(); var t2 = resultText(res); if (t2) toast(t2 + accText(res.acc)); else if (res.blocked.length || res.defekt.length) toast("Nichts gebucht");
   }
   else if (a === "ev-rm" && ev) { var id = Number(b.dataset.id); ev.items = ev.items.filter(function (i) { return i !== id; }); var y = byId(id); if (y) log(y, "Buchung entfernt: " + ev.name); persist(); render(); toast("Nr. " + pad(id) + " entfernt"); }
   else if (a === "ev-pick" && ev) openPicker("event", ev.id);
@@ -1264,18 +1315,20 @@ document.addEventListener("click", function (e) {
   else if (a === "auto-ev" && ev) { var ar = autoEvent(ev); persist(); UI.msg = ar.still.length ? '<div class="err">Nicht genug frei: ' + ar.still.map(esc).join(", ") + "</div>" : ""; render(); toast(ar.added.length ? ar.added.length + " ergänzt" : "Nichts frei"); }
   else if (a === "auto-kit") { var ak = kitById(topOf("kit").id), kr2 = autoKit(ak); persist(); UI.msg = kr2.still.length ? '<div class="err">Nicht genug im Bestand: ' + kr2.still.map(esc).join(", ") + "</div>" : ""; render(); toast(kr2.added ? kr2.added + " ergänzt" : "Nichts ergänzt"); }
   else if (a === "kit-add") {
-    var kk2 = kitById(topOf("kit").id), pr2 = parseIds(document.getElementById("kit-add").value), cnt2 = 0, miss2 = [];
+    var kin = document.getElementById("kit-add"); if (!kin.value.trim()) { toast("Erst Nummern eingeben"); kin.focus(); return; }
+    var kk2 = kitById(topOf("kit").id), pr2 = parseIds(kin.value), cnt2 = 0, miss2 = [];
     pr2.ids.forEach(function (id) { var y = byId(id); if (!y) { miss2.push(pad(id)); return; } var key = typKey(y), en = kk2.entries.filter(function (z) { return z.k === key; })[0], max = items.filter(function (z) { return typKey(z) === key; }).length; if (en) { if (en.n < max) { en.n++; cnt2++; } } else { kk2.entries.push({ k: key, n: 1 }); cnt2++; } });
     var an2 = accOnlyKit(kk2); persist();
     UI.msg = (miss2.length ? '<div class="err">Gibt es nicht: ' + miss2.join(", ") + "</div>" : "") + (pr2.bad.length ? '<div class="err">Nicht verstanden: ' + esc(pr2.bad.join(", ")) + "</div>" : "");
     render(); toast(cnt2 + " hinzugefügt" + (an2 ? ", " + an2 + " Zubehör" : ""));
   }
-  else if (a === "print-ev" && ev) openPackliste(ev.name, range(ev), eventList(ev).sort(function (p, q) { return p.x.id - q.x.id; }), true, bedarf(eventList(ev)));
+  else if (a === "print-ev" && ev) openPackliste(ev.name, range(ev), eventList(ev).sort(function (p, q) { return p.x.id - q.x.id; }), true, bedarf(eventList(ev), evAvail(ev)));
   else if (a === "print-kit") { var pk2 = kitById(topOf("kit").id); openPackliste(pk2.name, "Kit", kitList(pk2), false, bedarf(kitList(pk2))); }
   else if (a === "print") { try { window.print(); } catch (er) { toast("Drucken geht hier nicht. Datei im Browser öffnen."); } }
   else if (a === "ev-open") { UI.evOpen[b.dataset.k] = !UI.evOpen[b.dataset.k]; render(); }
   else if (a === "settings") openSettings();
   else if (a === "backup-save") saveBackup();
+  else if (a === "theme") { setTheme(b.dataset.v); openSettings(); }
   else if (a === "more") { UI.more = true; render(); }
   else if (a === "less") { UI.more = false; render(); }
   else if (a === "check-all") { UI.checkAll = !UI.checkAll; render(); }
@@ -1290,7 +1343,7 @@ var qT;
 document.addEventListener("input", function (e) {
   if (e.target.id === "q") {
     clearTimeout(qT); var el = e.target;
-    qT = setTimeout(function () { UI.q = el.value; var pos = el.selectionStart; render(); var n = document.getElementById("q"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (er) {} } }, 150);
+    qT = setTimeout(function () { UI.q = el.value; saveView(); var r = document.getElementById("b-res"); if (r) r.innerHTML = bestandResults(); else render(); }, 120);
   }
   if (e.target.id === "n-cnt") {
     var c = parseInt(e.target.value, 10) || 1, next = items.reduce(function (m, x) { return Math.max(m, x.id); }, 0) + 1;
@@ -1308,9 +1361,10 @@ document.addEventListener("keydown", function (e) {
   if (e.target.id === "nm" && e.key === "Enter") { var sb = document.querySelector('[data-act^="save-kit"]'); if (sb) sb.click(); }
   if (e.target.id === "ev-add" && e.key === "Enter") { var btn = document.querySelector('[data-act="ev-add"]'); if (btn) btn.click(); }
   if (e.target.id === "c-pw" && e.key === "Enter") connect();
-  if (e.key === "Escape") closeLayer();
+  if (e.key === "Escape" && document.getElementById("layer").innerHTML) { closeLayer(); PK = null; }
 });
 wide.addEventListener("change", render);
+if (themeNow() !== "system") setTheme(themeNow());
 render();
 startSync();
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(function () {});
