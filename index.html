@@ -204,6 +204,13 @@ textarea.field{resize:vertical;min-height:70px}
 .summary span{font-size:13px;border-radius:999px;padding:3px 10px;background:var(--surface);color:var(--ink2)}
 .summary .bad{color:var(--bad)}.summary .now{color:var(--accent)}.summary .ok{color:var(--ok)}
 .cell[disabled]{cursor:default}
+.pill{font-size:12px;font-weight:600;color:var(--accent);background:var(--accent-bg);border-radius:999px;padding:1px 8px;font-variant-numeric:tabular-nums}
+.rot{display:inline-flex;transition:transform .15s}.rot.on{transform:rotate(90deg)}.rot.sm .chev{width:6px;height:10px}
+.pk-foot{position:sticky;bottom:0;padding:10px 16px calc(12px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);margin-top:16px;display:grid;gap:10px}
+.pk-need{display:flex;align-items:center;gap:12px;background:var(--surface);border-radius:12px;padding:10px 12px}
+.pk-need>div{flex:1;min-width:0}.pk-need-h{font-size:12px;font-weight:600;color:var(--warn)}.pk-need-t{font-size:14px;margin-top:2px}
+.btn.sm{padding:8px 12px;font-size:14px;flex:none}
+.rm[disabled]{opacity:.3}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -400,7 +407,7 @@ function kvRow(k, v, raw) { return '<div class="kv"><span class="k">' + esc(k) +
 
 // ---------- Bestand ----------
 function filterFn(x) {
-  if (UI.filter === "probleme" && !(problem(x) || pruef(x))) return false;
+  if (UI.filter === "probleme" && !problem(x)) return false;
   if (UI.filter === "unterwegs" && !unterwegs(x)) return false;
   var q = UI.q.trim().toLowerCase();
   if (!q) return true;
@@ -409,7 +416,7 @@ function filterFn(x) {
   return q.split(/\s+/).every(function (w) { return hay.indexOf(w) >= 0; });
 }
 function vBestand() {
-  var n = { alle: items.length, probleme: items.filter(function (x) { return problem(x) || pruef(x); }).length, unterwegs: items.filter(unterwegs).length };
+  var n = { alle: items.length, probleme: items.filter(problem).length, unterwegs: items.filter(unterwegs).length };
   var h = '<div class="nav"><div class="navrow"><button class="navbtn" data-act="settings" aria-label="Einstellungen">' + IC.gear + '</button><button class="navbtn" data-act="new" aria-label="Neues Stück">' + IC.plus + "</button></div>" +
     '<div class="bigtitle">Bestand</div>' + '<div id="sync-hint" class="hint" style="padding:0 2px 8px;color:var(--warn)' + (syncText() ? "" : ";display:none") + '">' + esc(syncText()) + "</div>" +
     '<label class="search">' + IC.search + '<input id="q" type="search" inputmode="search" placeholder="Nummer oder Begriff" value="' + esc(UI.q) + '" autocomplete="off"></label>' +
@@ -454,7 +461,7 @@ function statusTags(x) {
   return t;
 }
 function itemCell(x, extraEnd) {
-  return '<button class="cell' + selCls("item", x.id) + '" data-act="item" data-id="' + x.id + '"><span class="idtag">' + pad(x.id) + '</span><span class="body"><div class="t">' + esc(x.bez) + '</div><div class="s">' + sub(x) + "</div></span>" +
+  return '<button class="cell' + selCls("item", x.id) + '" data-act="item" data-id="' + x.id + '"><span class="idtag">' + pad(x.id) + '</span><span class="body"><div class="t">' + esc(x.bez) + '</div><div class="s">' + sub(x) + (problem(x) ? '<span style="color:var(--' + (x.zustand === "defekt" ? "bad" : "warn") + ')">' + x.zustand.charAt(0).toUpperCase() + x.zustand.slice(1) + (x.notiz ? ": " + esc(x.notiz) : "") + "</span>" : "") + "</div></span>" +
     '<span class="end">' + statusTags(x) + (extraEnd || IC.chev) + "</span></button>";
 }
 function groupCell(k, p) {
@@ -806,7 +813,7 @@ function kitList(k) { var t = typesInBestand(); return k.entries.map(function (e
 // Ergänzt Fehlendes Schritt für Schritt: erst Zubehör, dann Kabel in der Reihenfolge von POOL, Steckplätze zuletzt.
 var STEPS = ["acc"].concat(POOL.map(function (p) { return p.key; }));
 function rowsFor(b, step) { return step === "acc" ? b.acc : b.rows.filter(function (r) { return r.pool.key === step; }); }
-function autoEvent(e) {
+function autoEvent(e, dry) {
   var added = [], still = [];
   STEPS.forEach(function (step) {
     rowsFor(bedarf(eventList(e), evAvail(e)), step).forEach(function (r) {
@@ -814,7 +821,7 @@ function autoEvent(e) {
       var m = r.pool ? r.pool.match : r.acc[1], unit = r.pool && r.pool.unit;
       var cands = items.filter(function (y) { return m(y) && e.items.indexOf(y.id) < 0 && y.zustand !== "defekt" && !conflictFor(y.id, e, e.id); });
       if (r.pool) cands.sort(function (a, c) { return r.pool.pref(a) - r.pool.pref(c) || a.id - c.id; });
-      while (deficit > 0 && cands.length) { var y = cands.shift(); e.items.push(y.id); log(y, "Gebucht für " + e.name + " (" + range(e) + ")"); added.push(y.id); deficit -= unit ? unit(y) : 1; }
+      while (deficit > 0 && cands.length) { var y = cands.shift(); e.items.push(y.id); if (!dry) log(y, "Gebucht für " + e.name + " (" + range(e) + ")"); added.push(y.id); deficit -= unit ? unit(y) : 1; }
     });
   });
   e.items.sort(function (a, c) { return a - c; });
@@ -974,6 +981,48 @@ function openPicker(mode, id) {
   if (mode === "kit") kitById(id).entries.forEach(function (en) { PK.sel[en.k] = en.n; });
   renderPicker();
 }
+// Familien: gleiche Sachen in verschiedenen Längen oder Ausführungen kommen unter eine Zeile.
+function famOf(x) {
+  var b = x.bez;
+  if (/steckdos/i.test(b)) return "Steckdosenleisten";
+  if (/^Verlängerungskabel|^Kabeltrommel/.test(b)) return "Verlängerungen und Kabeltrommel";
+  if (/^PowerCon (blau|gelb) auf Schuko/.test(b)) return "PowerCon auf Schuko";
+  if (/^Nebelfluid|Hazerfluid/.test(b)) return "Nebelfluid";
+  if (/^Traversenklemme/.test(b)) return "Traversenklemmen";
+  if (/^Handauslöser|^Funkauslöser/.test(b)) return "Auslöser für Nebelmaschinen";
+  if (/^Netzteil/.test(b)) return "Netzteile";
+  return b;
+}
+function famTitle(f) { return f.split(",")[0]; }
+// Was eine Ausführung innerhalb ihrer Familie unterscheidet
+function typLabel(x, fam) {
+  var p = [];
+  if (fam !== x.bez) p.push(x.bez.replace(/ Steckdosenleiste/, "").replace(/^Verlängerungskabel, /, "Verlängerung ").replace(/^PowerCon /, ""));
+  if (x.laenge != null) p.push(num(x.laenge) + " m");
+  var hm = [x.herst, x.modell].filter(Boolean).join(" ").trim();
+  if (hm && fam === x.bez) p.push(hm);
+  return p.join(" · ") || x.bez;
+}
+// Sortierung innerhalb einer Familie: nach Länge absteigend, sonst nach Name
+function typSort(t) { return function (a, b) { var x = t.tk[a][0], y = t.tk[b][0]; return (Number(y.laenge) || 0) - (Number(x.laenge) || 0) || (x.bez < y.bez ? -1 : x.bez > y.bez ? 1 : 0); }; }
+
+// ---- Was mit der Auswahl noch gebraucht wird ----
+function pkEventIds(e) { var s = {}; e.items.forEach(function (i) { s[i] = 1; }); Object.keys(PK.sel).forEach(function (i) { s[i] = 1; }); return Object.keys(s).map(Number); }
+function pkClone() {
+  if (PK.mode === "event") { var e = evById(PK.id); return { id: e.id, name: e.name, von: e.von, bis: e.bis, items: pkEventIds(e) }; }
+  return { entries: Object.keys(PK.sel).map(function (k) { return { k: k, n: PK.sel[k] }; }) };
+}
+function pkMissing() {
+  var c = pkClone(), b = PK.mode === "event" ? bedarf(eventList(c), evAvail(c)) : bedarf(kitList(c));
+  return b.acc.concat(b.rows).filter(function (r) { return r.have < r.need; });
+}
+function pkFill() {
+  var c = pkClone(), n = 0;
+  if (PK.mode === "event") { var before = c.items.length; autoEvent(c, true); c.items.forEach(function (i) { if (!PK.sel[i] && evById(PK.id).items.indexOf(i) < 0) { PK.sel[i] = 1; n++; } }); return n || c.items.length - before; }
+  autoKit(c); PK.sel = {}; c.entries.forEach(function (en) { PK.sel[en.k] = en.n; });
+  return 1;
+}
+
 function renderPicker() {
   var layer = document.getElementById("layer"), old = layer.querySelector(".sheet"), st = old ? old.scrollTop : 0;
   var t = typesInBestand(), e = PK.mode === "event" ? evById(PK.id) : null;
@@ -982,24 +1031,38 @@ function renderPicker() {
     '<div class="nav" style="position:sticky;top:0"><div class="navrow"><button class="navbtn" data-act="pk-close">Abbrechen</button><b>' + (e ? esc(e.name) : "Kit-Inhalt") + "</b><span style=\"width:70px\"></span></div></div>";
   var byCat = {};
   t.order.forEach(function (k) { var p = t.tk[k]; (byCat[p[0].kat] = byCat[p[0].kat] || []).push(k); });
-  CATS.forEach(function (cat) {
+  CATS.concat(Object.keys(byCat).filter(function (c) { return CATS.indexOf(c) < 0; })).forEach(function (cat) {
     var ks = byCat[cat]; if (!ks) return;
     var selN = 0;
-    ks.forEach(function (k) { if (PK.mode === "kit") selN += PK.sel[k] || 0; else t.tk[k].forEach(function (x) { if (PK.sel[x.id]) selN++; }); });
+    ks.forEach(function (k) { selN += pkSelOf(k, t); });
     var open = PK.open["c:" + cat];
-    h += '<div class="sect" style="margin-top:10px"><div class="group"><button class="cell" data-act="pk-open" data-o="c:' + esc(cat) + '"><span class="body"><div class="t" style="font-weight:600">' + esc(cat) + '</div></span><span class="end">' + (selN ? '<span class="tag t-unterwegs">' + selN + "</span>" : "") +
-      '<span style="display:inline-block;transform:rotate(' + (open ? 90 : 0) + 'deg)">' + IC.chev + "</span></span></button>";
-    if (open) ks.forEach(function (k) { h += PK.mode === "kit" ? pickKitRow(k, t.tk[k]) : pickEventRows(k, t.tk[k], e); });
+    h += '<div class="sect" style="margin-top:10px"><div class="group"><button class="cell" data-act="pk-open" data-o="c:' + esc(cat) + '"><span class="body"><div class="t" style="font-weight:600">' + esc(cat) + '</div></span><span class="end">' + (selN ? '<span class="pill">' + selN + "</span>" : "") +
+      '<span class="rot' + (open ? " on" : "") + '">' + IC.chev + "</span></span></button>";
+    if (open) {
+      var fams = {}, forder = [];
+      ks.forEach(function (k) { var f = famOf(t.tk[k][0]); if (!fams[f]) { fams[f] = []; forder.push(f); } fams[f].push(k); });
+      forder.forEach(function (f) {
+        var fk = fams[f];
+        if (fk.length === 1) { h += pkTypeRow(fk[0], t, e, 28, null); return; }
+        fk.sort(typSort(t));
+        var fo = PK.open["f:" + f], fSel = 0, fAll = 0, fFree = 0;
+        fk.forEach(function (k) { fSel += pkSelOf(k, t); fAll += t.tk[k].length; fFree += e ? t.tk[k].filter(function (x) { return !pieceState(x, e); }).length : t.tk[k].filter(function (x) { return x.zustand !== "defekt"; }).length; });
+        h += '<button class="cell" style="padding-left:28px" data-act="pk-open" data-o="f:' + esc(f) + '"><span class="body"><div class="t">' + esc(famTitle(f)) + '</div><div class="s"><span>' + fk.length + " Ausführungen</span><span>" + (e ? fFree + " von " + fAll + " frei" : fAll + " im Bestand") + "</span></div></span>" +
+          '<span class="end">' + (fSel ? '<span class="pill">' + fSel + "</span>" : "") + '<span class="rot' + (fo ? " on" : "") + '">' + IC.chev + "</span></span></button>";
+        if (fo) fk.forEach(function (k) { h += pkTypeRow(k, t, e, 48, f); });
+      });
+    }
     h += "</div></div>";
   });
-  h += '<div style="position:sticky;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);margin-top:16px"><button class="btn" style="width:100%" data-act="pk-done"' + (total || PK.mode === "kit" ? "" : " disabled") + ">" +
+  var miss = pkMissing();
+  h += '<div class="pk-foot">' +
+    (miss.length && total ? '<div class="pk-need"><div><div class="pk-need-h">Dazu gebraucht</div><div class="pk-need-t">' + miss.map(function (r) { return (r.need - r.have) + "× " + esc(r.label); }).join(" · ") + '</div></div><button class="btn sec sm" data-act="pk-fill">Mit auswählen</button></div>' : "") +
+    '<button class="btn" style="width:100%" data-act="pk-done"' + (total || PK.mode === "kit" ? "" : " disabled") + ">" +
     (PK.mode === "event" ? (total ? total + " Stück hinzufügen" : "Nichts ausgewählt") : "Kit speichern (" + total + " Stück)") + "</button></div></div></div>";
   layer.innerHTML = h;
   var s = layer.querySelector(".sheet"); if (s) s.scrollTop = st;
 }
-function pickKitRow(k, p) {
-  return '<div class="cell" style="padding-left:28px"><span class="body"><div class="t">' + esc(p[0].bez) + '</div><div class="s">' + sub(p[0]) + "<span>Bestand " + p.length + "</span></div></span>" + stepper("pk", k, PK.sel[k] || 0, p.length) + "</div>";
-}
+function pkSelOf(k, t) { return PK.mode === "kit" ? PK.sel[k] || 0 : t.tk[k].filter(function (x) { return PK.sel[x.id]; }).length; }
 function chk(on, dis) {
   return '<span style="width:22px;height:22px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;' + (on ? "background:var(--accent);color:#fff" : "box-shadow:inset 0 0 0 1.5px " + (dis ? "var(--line)" : "var(--ink3)")) + '">' + (on ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : "") + "</span>";
 }
@@ -1010,22 +1073,25 @@ function pieceState(x, e) {
   if (x.zustand === "defekt") return "defekt";
   return "";
 }
-function pickEventRows(k, p, e) {
+// Eine Ausführung: Stückzahl per Plus/Minus, bei Terminen per Pfeil auch einzelne Nummern
+function pkTypeRow(k, t, e, indent, fam) {
+  var p = t.tk[k], x0 = p[0];
+  var title = fam ? typLabel(x0, fam) : x0.bez, subl = fam ? "" : sub(x0);
+  if (PK.mode === "kit") {
+    var usable = p.filter(function (x) { return x.zustand !== "defekt"; }).length;
+    return '<div class="cell" style="padding-left:' + indent + 'px"><span class="body"><div class="t">' + esc(title) + '</div><div class="s">' + subl + "<span>" + p.length + " im Bestand</span></div></span>" + stepper("pk", k, PK.sel[k] || 0, usable) + "</div>";
+  }
   if (p.length === 1) {
-    var x = p[0], why = pieceState(x, e);
-    return '<button class="cell" style="padding-left:28px" data-act="pk-toggle" data-id="' + x.id + '"' + (why ? " disabled" : "") + ">" + chk(PK.sel[x.id], why) + '<span class="body"><div class="t"' + (why ? ' style="color:var(--ink3)"' : "") + ">" + esc(x.bez) + '</div><div class="s"><span>' + pad(x.id) + "</span>" + sub(x) + (why ? "<span>" + esc(why) + "</span>" : "") + "</div></span></button>";
+    var why = pieceState(x0, e);
+    return '<button class="cell" style="padding-left:' + indent + 'px" data-act="pk-toggle" data-id="' + x0.id + '"' + (why ? " disabled" : "") + ">" + chk(PK.sel[x0.id], why) + '<span class="body"><div class="t"' + (why ? ' style="color:var(--ink3)"' : "") + ">" + esc(title) + '</div><div class="s"><span>' + pad(x0.id) + "</span>" + subl + (why ? "<span>" + esc(why) + "</span>" : "") + "</div></span></button>";
   }
-  var open = PK.open["t:" + k], freeIds = p.filter(function (x) { return !pieceState(x, e); }).map(function (x) { return x.id; });
-  var selN = p.filter(function (x) { return PK.sel[x.id]; }).length;
-  var h = '<button class="cell" style="padding-left:28px" data-act="pk-open" data-o="t:' + esc(k) + '"><span class="body"><div class="t">' + esc(p[0].bez) + '</div><div class="s">' + sub(p[0]) + "<span>" + freeIds.length + " von " + p.length + " frei</span></div></span>" +
-    '<span class="end">' + (selN ? '<span class="tag t-unterwegs">' + selN + "</span>" : "") + '<span style="display:inline-block;transform:rotate(' + (open ? 90 : 0) + 'deg)">' + IC.chev + "</span></span></button>";
-  if (open) {
-    if (freeIds.length > 1) h += '<button class="cell" style="padding-left:48px;min-height:40px" data-act="pk-all" data-ids="' + freeIds.join(",") + '"><span class="body"><div class="t" style="color:var(--accent);font-size:15px">' + (freeIds.every(function (i) { return PK.sel[i]; }) ? "Keine auswählen" : "Alle freien auswählen") + "</div></span></button>";
-    p.forEach(function (x) {
-      var why = pieceState(x, e);
-      h += '<button class="cell" style="padding-left:48px;min-height:44px" data-act="pk-toggle" data-id="' + x.id + '"' + (why ? " disabled" : "") + ">" + chk(PK.sel[x.id], why) + '<span class="body"><div class="t"' + (why ? ' style="color:var(--ink3)"' : "") + '><span class="idtag">' + pad(x.id) + "</span> " + (x.zustand !== "funktioniert" ? '<span class="tag t-' + x.zustand + '">' + x.zustand + "</span>" : "") + "</div>" + (why ? '<div class="s">' + esc(why) + "</div>" : "") + "</span></button>";
-    });
-  }
+  var free = p.filter(function (x) { return !pieceState(x, e); }), selN = p.filter(function (x) { return PK.sel[x.id]; }).length, open = PK.open["t:" + k];
+  var h = '<div class="cell" style="padding-left:' + indent + 'px;padding-right:8px"><button class="body" style="text-align:left" data-act="pk-open" data-o="t:' + esc(k) + '"><div class="t">' + esc(title) + '</div><div class="s">' + subl + "<span>" + free.length + " von " + p.length + ' frei</span><span style="color:var(--accent)">Nummern <span class="rot sm' + (open ? " on" : "") + '">' + IC.chev + "</span></span></div></button>" +
+    '<span class="end" style="gap:2px"><button class="rm" style="color:var(--accent)" data-act="pk-n" data-k="' + esc(k) + '" data-d="-1" aria-label="weniger"' + (selN ? "" : " disabled") + '>−</button><span style="min-width:28px;text-align:center;font-weight:600;color:var(--ink)">' + selN + '</span><button class="rm" style="color:var(--accent)" data-act="pk-n" data-k="' + esc(k) + '" data-d="1" aria-label="mehr"' + (free.some(function (x) { return !PK.sel[x.id]; }) ? "" : " disabled") + ">+</button></span></div>";
+  if (open) p.forEach(function (x) {
+    var why = pieceState(x, e);
+    h += '<button class="cell" style="padding-left:' + (indent + 20) + 'px;min-height:44px" data-act="pk-toggle" data-id="' + x.id + '"' + (why ? " disabled" : "") + ">" + chk(PK.sel[x.id], why) + '<span class="body"><div class="t"' + (why ? ' style="color:var(--ink3)"' : "") + '><span class="idtag">' + pad(x.id) + "</span> " + (x.zustand !== "funktioniert" ? '<span class="tag t-' + x.zustand + '">' + x.zustand + "</span>" : "") + "</div>" + (why ? '<div class="s">' + esc(why) + "</div>" : "") + "</span></button>";
+  });
   return h;
 }
 
@@ -1033,11 +1099,17 @@ function handlePicker(a, b) {
   if (a === "pk-close") { closeLayer(); PK = null; return true; }
   if (a === "pk-open") { PK.open[b.dataset.o] = !PK.open[b.dataset.o]; renderPicker(); return true; }
   if (a === "pk-toggle") { var id = Number(b.dataset.id); if (PK.sel[id]) delete PK.sel[id]; else PK.sel[id] = 1; renderPicker(); return true; }
-  if (a === "pk-all") { var ids = b.dataset.ids.split(",").map(Number), all = ids.every(function (i) { return PK.sel[i]; }); ids.forEach(function (i) { if (all) delete PK.sel[i]; else PK.sel[i] = 1; }); renderPicker(); return true; }
+  if (a === "pk-n") {
+    var e = evById(PK.id), p = typesInBestand().tk[b.dataset.k] || [];
+    if (b.dataset.d === "1") { var nx = p.filter(function (x) { return !PK.sel[x.id] && !pieceState(x, e); }).sort(function (x, y) { return (x.zustand === "funktioniert" ? 0 : 1) - (y.zustand === "funktioniert" ? 0 : 1) || x.id - y.id; })[0]; if (nx) PK.sel[nx.id] = 1; }
+    else { var on = p.filter(function (x) { return PK.sel[x.id]; }); if (on.length) delete PK.sel[on[on.length - 1].id]; }
+    renderPicker(); return true;
+  }
+  if (a === "pk-fill") { var before = JSON.stringify(PK.sel); pkFill(); renderPicker(); toast(JSON.stringify(PK.sel) !== before ? "Kabel und Zubehör mit ausgewählt" : "Nichts mehr frei"); return true; }
   if (a === "step" && b.dataset.scope === "pk") { var k = b.dataset.k; PK.sel[k] = Math.max(0, (PK.sel[k] || 0) + Number(b.dataset.d)); if (!PK.sel[k]) delete PK.sel[k]; renderPicker(); return true; }
   if (a === "pk-done") {
     if (PK.mode === "event") {
-      var e = evById(PK.id), r = bookWithAcc(e, Object.keys(PK.sel).map(Number)); persist(); UI.msg = blockedHtml(r);
+      var ev = evById(PK.id), r = bookWithAcc(ev, Object.keys(PK.sel).map(Number)); persist(); UI.msg = blockedHtml(r);
       closeLayer(); PK = null; render(); toast((resultText(r) || "Nichts hinzugefügt") + accText(r.acc));
     } else {
       var kit = kitById(PK.id); kit.entries = Object.keys(PK.sel).map(function (k) { return { k: k, n: PK.sel[k] }; });
@@ -1257,7 +1329,7 @@ function saveBackup() {
 var tT;
 function toast(m) {
   var old = document.querySelector(".toast"); if (old) old.remove();
-  var t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); t.textContent = m; document.body.appendChild(t);
+  var t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); t.textContent = m; if (document.querySelector(".pk-foot")) t.style.bottom = "190px"; document.body.appendChild(t);
   clearTimeout(tT); tT = setTimeout(function () { t.remove(); }, 2400);
 }
 // Wer beim Bearbeiten woandershin tippt, dem wird gespeichert statt verworfen.
