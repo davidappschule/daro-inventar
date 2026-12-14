@@ -1305,8 +1305,34 @@ function openSettings() {
     '<div class="sect"><div class="sect-h"><span>Darstellung</span></div><div class="seg" role="group" aria-label="Darstellung">' + [["system", "System"], ["light", "Hell"], ["dark", "Dunkel"]].map(function (o) {
       return '<button data-act="theme" data-v="' + o[0] + '" aria-pressed="' + (themeNow() === o[0]) + '">' + o[1] + "</button>";
     }).join("") + "</div></div>" +
-    '<div class="sect"><div class="group"><button class="cell link" data-act="backup-save">Sicherung speichern</button></div></div>' +
+    '<div class="sect"><div class="group"><button class="cell link" data-act="std-sets">Standard-Sets anlegen</button><button class="cell link" data-act="backup-save">Sicherung speichern</button></div></div>' +
     '<div class="sect"><div class="group">' + kvRow("Stücke", items.length) + kvRow("Termine", DB.events.length) + kvRow("Kits", DB.kits.length) + "</div></div></div></div>";
+}
+// Standard-Sets: Geräte nach Bezeichnung, Kabel und Zubehör rechnet autoKit dazu
+var STD_SETS = [
+  ["PA klein", [[/^Top \(Lautsprecher\)/, 2], [/^Mischpult/, 1, /802/]]],
+  ["PA mit Bass", [[/^Subwoofer/, 1], [/^Top \(Lautsprecher\)/, 2], [/^Mischpult/, 1, /802/]]],
+  ["Mikrofon-Set", [[/^Funkempfänger/, 2], [/^Handmikrofon/, 2]]],
+  ["Licht klein", [[/^LED Par \(die normalen\)/, 8], [/^Nebelmaschine klein/, 1]]],
+  ["Licht groß", [[/^Wash Moving Head/, 4], [/^LED Par \(die normalen\)/, 8], [/^DMX Controller/, 1], [/^Traversen Starter/, 1], [/^Nebelmaschine$/, 1]]],
+  ["DJ-Set", [[/^DJ Controller/, 1], [/^Subwoofer/, 1], [/^Top \(Lautsprecher\)/, 2], [/^Mischpult/, 1, /802/]]],
+  ["Komplett", "alle"]
+];
+var GROSS = /^(Funkempfänger|Handmikrofon|Subwoofer|Top \(|Mischpult|Wash Moving|LED Par|Mini-Par|Disco-Effekt|DMX Controller|Nebelmaschine|DJ Controller|Traversen Starter)/;
+function stdSetsAnlegen() {
+  var t = typesInBestand(), neu = 0;
+  STD_SETS.forEach(function (def) {
+    if (DB.kits.some(function (k) { return k.name === def[0]; })) return;
+    var k = { id: "k" + Date.now() + neu, name: def[0], entries: [] };
+    t.order.forEach(function (key) {
+      var x = t.tk[key][0], ok = t.tk[key].filter(function (y) { return y.zustand !== "defekt"; }).length;
+      if (!ok) return;
+      if (def[1] === "alle") { if (GROSS.test(x.bez)) k.entries.push({ k: key, n: ok }); return; }
+      def[1].forEach(function (r) { if (r[0].test(x.bez) && (!r[2] || r[2].test(x.modell || ""))) k.entries.push({ k: key, n: Math.min(r[1], ok) }); });
+    });
+    autoKit(k); accOnlyKit(k); DB.kits.push(k); neu++;
+  });
+  persist(); render(); toast(neu ? neu + " Sets angelegt" : "Sets gibt es schon");
 }
 function themeNow() { try { return localStorage.getItem("daro-inventar-theme") || "system"; } catch (e) { return "system"; } }
 function setTheme(v) {
@@ -1400,6 +1426,7 @@ document.addEventListener("click", function (e) {
   else if (a === "ev-open") { UI.evOpen[b.dataset.k] = !UI.evOpen[b.dataset.k]; render(); }
   else if (a === "settings") openSettings();
   else if (a === "backup-save") saveBackup();
+  else if (a === "std-sets") { closeLayer(); stdSetsAnlegen(); }
   else if (a === "theme") { setTheme(b.dataset.v); openSettings(); }
   else if (a === "more") { UI.more = true; render(); }
   else if (a === "less") { UI.more = false; render(); }
