@@ -586,6 +586,7 @@ function vEvent(e, isWide) {
       h += '<div class="sect"><div class="sect-h"><span>' + esc(cat) + '</span></div><div class="group">' + order.map(function (k) {
         var p = tk[k], f = p[0], open = UI.evOpen[k], bad = p.some(problem);
         var r = '<button class="cell" data-act="ev-open" data-k="' + esc(k) + '"><span class="idtag count">' + p.length + '×</span><span class="body"><div class="t">' + (bad ? '<span class="dot d-teildefekt"></span> ' : "") + esc(f.bez) + '</div><div class="s">' + sub(f) + '</div></span><span class="end"><span style="display:inline-block;transform:rotate(' + (open ? 90 : 0) + 'deg)">' + IC.chev + "</span></span></button>";
+        if (open) r += '<button class="cell link" style="padding-left:58px;min-height:44px;color:var(--bad)" data-act="ev-rm-typ" data-k="' + esc(k) + '">Alle ' + p.length + " entfernen</button>";
         if (open) r += p.map(function (x) {
           return '<div class="cell" style="padding-left:58px;min-height:44px;padding-right:6px"><button class="body" style="text-align:left" data-act="item" data-id="' + x.id + '"><span class="idtag" style="color:var(--ink)">' + pad(x.id) + "</span>" + (x.zustand !== "funktioniert" ? ' <span class="dot d-' + x.zustand + '"></span> <span class="s" style="display:inline">' + x.zustand + "</span>" : "") + '</button><button class="rm" data-act="ev-rm" data-id="' + x.id + '" aria-label="' + pad(x.id) + ' entfernen">' + IC.x + "</button></div>";
         }).join("");
@@ -597,7 +598,7 @@ function vEvent(e, isWide) {
 }
 function addBox(scope, kits) {
   var h = '<div class="sect"><div class="group"><div class="inrow"><input id="' + scope + '-add" inputmode="text" placeholder="Nummern hinzufügen, z. B. 114-117" autocomplete="off"><button class="navbtn" data-act="' + scope + '-add" aria-label="Hinzufügen">' + IC.plus + "</button></div>" +
-    '<button class="cell link" data-act="' + scope + '-pick">Aus Liste wählen</button>' +
+    '<button class="cell link" data-act="' + scope + '-pick">' + (scope === "ev" ? "Aus Liste wählen oder entfernen" : "Aus Liste wählen") + "</button>" +
     (scope === "ev" && kits ? '<button class="cell link" data-act="ev-kitmenu">Kit hinzufügen</button>' : "") + "</div>" + (UI.msg || "") + "</div>";
   UI.msg = "";
   return h;
@@ -979,6 +980,7 @@ var PK = null; // { mode: "event"|"kit", id, sel: {}, open: {} }
 function openPicker(mode, id) {
   PK = { mode: mode, id: id, sel: {}, open: {} };
   if (mode === "kit") kitById(id).entries.forEach(function (en) { PK.sel[en.k] = en.n; });
+  if (mode === "event") { var ev0 = evById(id); PK.orig = {}; ev0.items.forEach(function (i) { PK.sel[i] = 1; PK.orig[i] = 1; }); }
   renderPicker();
 }
 // Familien: gleiche Sachen in verschiedenen Längen oder Ausführungen kommen unter eine Zeile.
@@ -1027,6 +1029,8 @@ function renderPicker() {
   var layer = document.getElementById("layer"), old = layer.querySelector(".sheet"), st = old ? old.scrollTop : 0;
   var t = typesInBestand(), e = PK.mode === "event" ? evById(PK.id) : null;
   var total = PK.mode === "event" ? Object.keys(PK.sel).length : Object.keys(PK.sel).reduce(function (s, k) { return s + PK.sel[k]; }, 0);
+  var pkAdd = 0, pkRem = 0;
+  if (PK.mode === "event") { Object.keys(PK.sel).forEach(function (i) { if (!PK.orig[i]) pkAdd++; }); Object.keys(PK.orig).forEach(function (i) { if (!PK.sel[i]) pkRem++; }); }
   var h = '<div class="sheet-bg" data-act="close-bg"><div class="sheet" role="dialog" aria-modal="true" aria-label="Auswählen" style="padding-bottom:0">' +
     '<div class="nav" style="position:sticky;top:0"><div class="navrow"><button class="navbtn" data-act="pk-close">Abbrechen</button><b>' + (e ? esc(e.name) : "Kit-Inhalt") + "</b><span style=\"width:70px\"></span></div></div>";
   var byCat = {};
@@ -1057,8 +1061,8 @@ function renderPicker() {
   var miss = pkMissing();
   h += '<div class="pk-foot">' +
     (miss.length && total ? '<div class="pk-need"><div><div class="pk-need-h">Dazu gebraucht</div><div class="pk-need-t">' + miss.map(function (r) { return (r.need - r.have) + "× " + esc(r.label); }).join(" · ") + '</div></div><button class="btn sec sm" data-act="pk-fill">Mit auswählen</button></div>' : "") +
-    '<button class="btn" style="width:100%" data-act="pk-done"' + (total || PK.mode === "kit" ? "" : " disabled") + ">" +
-    (PK.mode === "event" ? (total ? total + " Stück hinzufügen" : "Nichts ausgewählt") : "Kit speichern (" + total + " Stück)") + "</button></div></div></div>";
+    '<button class="btn" style="width:100%" data-act="pk-done"' + (PK.mode === "kit" || pkAdd || pkRem ? "" : " disabled") + ">" +
+    (PK.mode === "event" ? (pkAdd || pkRem ? [pkAdd ? pkAdd + " hinzufügen" : "", pkRem ? pkRem + " entfernen" : ""].filter(Boolean).join(", ") : "Keine Änderung") : "Kit speichern (" + total + " Stück)") + "</button></div></div></div>";
   layer.innerHTML = h;
   var s = layer.querySelector(".sheet"); if (s) s.scrollTop = st;
 }
@@ -1067,7 +1071,7 @@ function chk(on, dis) {
   return '<span style="width:22px;height:22px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;' + (on ? "background:var(--accent);color:#fff" : "box-shadow:inset 0 0 0 1.5px " + (dis ? "var(--line)" : "var(--ink3)")) + '">' + (on ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : "") + "</span>";
 }
 function pieceState(x, e) {
-  if (e.items.indexOf(x.id) >= 0) return "schon drin";
+  if (e.items.indexOf(x.id) >= 0) return "";
   var c = conflictFor(x.id, e, e.id);
   if (c) return "belegt: " + c.name;
   if (x.zustand === "defekt") return "defekt";
@@ -1109,8 +1113,13 @@ function handlePicker(a, b) {
   if (a === "step" && b.dataset.scope === "pk") { var k = b.dataset.k; PK.sel[k] = Math.max(0, (PK.sel[k] || 0) + Number(b.dataset.d)); if (!PK.sel[k]) delete PK.sel[k]; renderPicker(); return true; }
   if (a === "pk-done") {
     if (PK.mode === "event") {
-      var ev = evById(PK.id), r = bookWithAcc(ev, Object.keys(PK.sel).map(Number)); persist(); UI.msg = blockedHtml(r);
-      closeLayer(); PK = null; render(); toast((resultText(r) || "Nichts hinzugefügt") + accText(r.acc));
+      var ev = evById(PK.id), orig = PK.orig || {};
+      var rem = Object.keys(orig).filter(function (i) { return !PK.sel[i]; }).map(Number);
+      if (rem.length) { ev.items = ev.items.filter(function (i) { return rem.indexOf(i) < 0; }); rem.forEach(function (i) { var y = byId(i); if (y) log(y, "Buchung entfernt: " + ev.name); }); }
+      var add = Object.keys(PK.sel).filter(function (i) { return !orig[i]; }).map(Number);
+      var r = add.length ? bookWithAcc(ev, add) : null; persist(); UI.msg = r ? blockedHtml(r) : "";
+      closeLayer(); PK = null; render();
+      toast([r ? (resultText(r) || "Nichts hinzugefügt") + accText(r.acc) : "", rem.length ? rem.length + " entfernt" : ""].filter(Boolean).join(", ") || "Keine Änderung");
     } else {
       var kit = kitById(PK.id); kit.entries = Object.keys(PK.sel).map(function (k) { return { k: k, n: PK.sel[k] }; });
       var an = accOnlyKit(kit); persist(); closeLayer(); PK = null; render(); toast("Gespeichert" + (an ? ", " + an + " Zubehör" : ""));
@@ -1414,6 +1423,7 @@ document.addEventListener("click", function (e) {
     UI.msg = blockedHtml(res) + (badTok.length ? '<div class="err">Nicht verstanden: ' + esc(badTok.join(", ")) + "</div>" : "");
     render(); var t2 = resultText(res); if (t2) toast(t2 + accText(res.acc)); else if (res.blocked.length || res.defekt.length) toast("Nichts gebucht");
   }
+  else if (a === "ev-rm-typ" && ev) { var kk = b.dataset.k, gone = ev.items.filter(function (i) { var y = byId(i); return y && typKey(y) === kk; }); ev.items = ev.items.filter(function (i) { return gone.indexOf(i) < 0; }); gone.forEach(function (i) { var y = byId(i); if (y) log(y, "Buchung entfernt: " + ev.name); }); persist(); render(); toast(gone.length + " entfernt"); }
   else if (a === "ev-rm" && ev) { var id = Number(b.dataset.id); ev.items = ev.items.filter(function (i) { return i !== id; }); var y = byId(id); if (y) log(y, "Buchung entfernt: " + ev.name); persist(); render(); toast("Nr. " + pad(id) + " entfernt"); }
   else if (a === "ev-pick" && ev) openPicker("event", ev.id);
   else if (a === "ev-kitmenu" && ev) openKitMenu();
