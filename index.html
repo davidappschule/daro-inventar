@@ -565,6 +565,14 @@ function evCell(e) {
     '<span class="end">' + (bad ? '<span class="dot d-teildefekt" title="Problem"></span>' : "") + IC.chev + "</span></button>";
 }
 function paketNames() { var s = {}; items.forEach(function (x) { if (x.paket) s[x.paket] = (s[x.paket] || 0) + 1; }); return Object.keys(s).sort().map(function (k) { return [k, s[k]]; }); }
+function idRanges(ids) {
+  var a = ids.slice().sort(function (x, y) { return x - y; }), out = [], i = 0;
+  while (i < a.length) { var j = i; while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++; out.push(j > i ? a[i] + "-" + a[j] : String(a[i])); i = j + 1; }
+  return out.join(",");
+}
+function angebotUrl(e) {
+  return "https://rechnung.darovt.de/#termin=" + encodeURIComponent(JSON.stringify({ n: e.name, v: e.von, b: e.bis, i: idRanges(e.items) }));
+}
 function vEvent(e, isWide) {
   if (!e) { UI.stack.pop(); return listView(); }
   var h = '<div class="nav"><div class="navrow">' + backBtn(isWide) + '<span style="display:flex;gap:16px">' + (e.items.length ? '<button class="navbtn" data-act="print-ev">Packliste</button>' : "") + '<button class="navbtn" data-act="edit-ev">Bearbeiten</button></span></div></div>';
@@ -574,6 +582,7 @@ function vEvent(e, isWide) {
   var st = evStatus(e), dd = dayNum(e.von) - dayNum(todayIso());
   h += '<div class="summary">' + (st === "läuft" ? '<span class="now">läuft</span>' : st === "vorbei" ? "<span>vorbei</span>" : "<span>" + (dd === 1 ? "morgen" : "in " + dd + " Tagen") + "</span>") + "<span>" + e.items.length + " Stück</span>" + (probs ? '<span class="bad">' + probs + " mit Problem</span>" : "") +
     (e.items.length ? (fehlt ? '<span class="bad">Kabel/Zubehör fehlt</span>' : '<span class="ok">Kabel vollständig</span>') : "") + "</div>";
+  if (e.items.length) h += '<div class="sect"><div class="group"><a class="cell link" href="' + angebotUrl(e) + '" target="_blank" rel="noopener">Angebot oder Rechnung erstellen</a></div><div class="hint">Öffnet die Rechnungs-App mit allen Geräten aus diesem Termin.</div></div>';
   h += addBox("ev", DB.kits.length);
   h += checkHtml(bEv, "ev", eventList(e));
   if (e.items.length) {
