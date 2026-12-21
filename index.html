@@ -169,7 +169,7 @@ textarea.field{resize:vertical;min-height:70px}
 .pl-cat{margin-top:16px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid #999;padding-bottom:3px}
 .pl-t{width:100%;border-collapse:collapse;font-size:14px}
 .pl-t td{padding:6px 4px;border-bottom:1px solid #ddd;vertical-align:top}
-.pl-box{width:22px;font-size:17px}.pl-q{width:46px;font-family:var(--mono);font-weight:600}.pl-d{font-size:12px;color:#555}.pl-z{width:80px;font-size:12px;color:#c4111e;text-align:right}
+.pl-box{width:24px;font-size:17px;text-align:center}.pl-t th{font-size:10px;font-weight:500;color:#555;text-align:center;padding:2px 0}.pl-q{width:46px;font-family:var(--mono);font-weight:600}.pl-d{font-size:12px;color:#555}.pl-z{width:80px;font-size:12px;color:#c4111e;text-align:right}
 .pl-foot{margin-top:22px;font-size:12px;color:#444}
 @media print{
   @page{size:A4;margin:14mm}
@@ -203,6 +203,12 @@ textarea.field{resize:vertical;min-height:70px}
 .summary{display:flex;flex-wrap:wrap;gap:6px;padding:4px 20px 0}
 .summary span{font-size:13px;border-radius:999px;padding:3px 10px;background:var(--surface);color:var(--ink2)}
 .summary .bad{color:var(--bad)}.summary .now{color:var(--accent)}.summary .ok{color:var(--ok)}
+.pbar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:10px 20px 0}.pbar span{display:block;height:100%;background:var(--ok);transition:width .2s}
+.nums{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px;padding:4px 14px 14px}
+.nums button{border:1px solid var(--line);border-radius:10px;padding:11px 0;font-family:var(--mono);font-size:16px;font-weight:600}
+.nums button[aria-pressed="true"]{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+.cell .zeile{flex:1;min-width:0;display:flex;align-items:center;gap:12px;text-align:left}
+.cell.fertig .t{color:var(--ink2);text-decoration:line-through}
 .cell[disabled]{cursor:default}
 .pill{font-size:12px;font-weight:600;color:var(--accent);background:var(--accent-bg);border-radius:999px;padding:1px 8px;font-variant-numeric:tabular-nums}
 .rot{display:inline-flex;transition:transform .15s}.rot.on{transform:rotate(90deg)}.rot.sm .chev{width:6px;height:10px}
@@ -399,6 +405,7 @@ function stackView(top, isWide) {
   if (top.type === "item") return vItem(byId(top.id), isWide);
   if (top.type === "group") return vGroup(top.key, isWide);
   if (top.type === "event") return vEvent(evById(top.id), isWide);
+  if (top.type === "pack") return vPack(evById(top.id), isWide);
   if (top.type === "kit") return vKit(kitById(top.id), isWide);
   return "";
 }
@@ -521,7 +528,7 @@ function vItem(x, isWide) {
   }).join("") + (f && !UI.edit ? kvRow("Isolierband", '<span class="tape"><i style="background:' + f[2] + '"></i>' + f[0] + "</span>", true) : "") + "</div>";
   if (UI.edit) {
     var same = items.filter(function (y) { return y.id !== x.id && typKey(y) === typKey(x); });
-    if (same.length) h += '<label class="hint" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="f-all" checked> Preis für alle ' + (same.length + 1) + "</label>";
+    if (same.length) h += '<label class="hint" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="f-all" checked> Änderungen für alle ' + (same.length + 1) + " gleichen übernehmen (außer Notiz)</label>";
   }
   h += "</div>";
   if (!UI.edit) h += '<div class="sect"><div class="group"><button class="cell link" data-act="less">Weniger anzeigen</button></div></div>';
@@ -549,19 +556,23 @@ function typUmziehen(alt, neu) {
   });
 }
 function saveEdit(x) {
-  var old = JSON.stringify(x), oldKey = typKey(x), oldPrice = hasPrice(x) ? x.preis : null, bad = false, vals = [];
+  var old = JSON.stringify(x), oldKey = typKey(x), bad = false, vals = [];
   document.querySelectorAll("input[data-f],select[data-f]").forEach(function (el) {
     var f = el.dataset.f, v = el.value.trim();
     if (["laenge", "qs", "preis"].indexOf(f) >= 0) { v = parseNum(v); if (typeof v === "number" && (isNaN(v) || v < 0)) { bad = true; el.focus(); return; } }
     vals.push([f, v]);
   });
   if (bad) { toast("Zahlen bitte so: 7,90"); return false; }
-  vals.forEach(function (fv) { if (fv[1] === "" || fv[1] == null) delete x[fv[0]]; else x[fv[0]] = fv[1]; });
+  var gleich = items.filter(function (y) { return y.id !== x.id && typKey(y) === oldKey; });
+  var set1 = function (y, fv) { if (fv[1] === "" || fv[1] == null) delete y[fv[0]]; else y[fv[0]] = fv[1]; };
+  var ge = vals.filter(function (fv) { var a = x[fv[0]], b = fv[1]; return (a == null ? "" : String(a)) !== (b == null ? "" : String(b)); });
+  vals.forEach(function (fv) { set1(x, fv); });
   if (!x.bez) x.bez = "Ohne Namen";
-  var newPrice = hasPrice(x) ? x.preis : null, all = document.getElementById("f-all");
-  if (newPrice !== oldPrice && all && all.checked) items.forEach(function (y) { if (y.id !== x.id && typKey(y) === oldKey) { if (newPrice == null) delete y.preis; else y.preis = newPrice; } });
+  var all = document.getElementById("f-all"), mit = 0;
+  ge = ge.filter(function (fv) { return fv[0] !== "notiz"; });
+  if (ge.length && all && all.checked) gleich.forEach(function (y) { ge.forEach(function (fv) { set1(y, fv[0] === "bez" && !fv[1] ? ["bez", x.bez] : fv); }); log(y, "Details bearbeitet"); mit++; });
   typUmziehen(oldKey, typKey(x));
-  if (JSON.stringify(x) !== old) { log(x, "Details bearbeitet"); persist(); toast("Gespeichert"); }
+  if (JSON.stringify(x) !== old) { log(x, "Details bearbeitet"); persist(); toast(mit ? "Für alle " + (mit + 1) + " gespeichert" : "Gespeichert"); }
   return true;
 }
 
@@ -602,6 +613,7 @@ function vEvent(e, isWide) {
   h += '<div class="summary">' + (st === "läuft" ? '<span class="now">läuft</span>' : st === "vorbei" ? "<span>vorbei</span>" : "<span>" + (dd === 1 ? "morgen" : "in " + dd + " Tagen") + "</span>") + "<span>" + e.items.length + " Stück</span>" + (probs ? '<span class="bad">' + probs + " mit Problem</span>" : "") +
     (e.items.length ? (fehlt ? '<span class="bad">Kabel/Zubehör fehlt</span>' : '<span class="ok">Kabel vollständig</span>') : "") + "</div>";
   if (e.items.length) h += '<div class="sect"><div class="group"><a class="cell link" href="' + angebotUrl(e) + '" target="_blank" rel="noopener">Angebot oder Rechnung erstellen</a></div><div class="hint">Öffnet die Rechnungs-App mit allen Geräten aus diesem Termin.</div></div>';
+  if (e.items.length) { var ps = packStand(e, packModus(e)); h += '<div class="sect"><div class="group"><button class="cell" data-act="pack"><span class="body"><div class="t" style="font-weight:600;color:var(--accent)">' + (ps.modus === "z" ? "Abbau: was ist zurück?" : "Einpacken") + '</div></span><span class="end">' + ps.da + " von " + ps.alle + IC.chev + "</span></button></div></div>"; }
   h += addBox("ev", DB.kits.length);
   h += checkHtml(bEv, "ev", eventList(e));
   if (e.items.length) {
@@ -930,9 +942,102 @@ function vProfil(x) {
     '</div><div class="hint">Gilt für alle gleichen Stücke.</div></div>';
 }
 
+// ---------- Packmodus ----------
+// Abgehakt wird pro Termin: p = eingepackt, z = wieder zurück. Liegt bei den Anschluss-Angaben mit in der Tabelle, damit es auf allen Geräten gleich ist.
+function nrText(ids) { return idRanges(ids).split(",").map(function (x) { return x.split("-").map(pad).join(" bis "); }).join(", "); }
+function packVon(e, m) {
+  var a = ((DB.profiles._pack || {})[e.id] || {})[m] || {}, o = {};
+  parseIds(a.i || "").ids.forEach(function (i) { o[i] = 1; });
+  (a.v || []).forEach(function (n) { o["v:" + n] = 1; });
+  return o;
+}
+function packSetzen(e, m, o) {
+  var P = DB.profiles._pack = DB.profiles._pack || {};
+  Object.keys(P).forEach(function (id) { if (!evById(id)) delete P[id]; });
+  var ids = [], v = [];
+  Object.keys(o).forEach(function (k) { if (k.indexOf("v:") === 0) v.push(k.slice(2)); else ids.push(Number(k)); });
+  P[e.id] = P[e.id] || {}; P[e.id][m] = { i: idRanges(ids), v: v };
+  // Viele Häkchen schnell hintereinander gehen gesammelt hoch
+  REV++; saveLocal(); clearTimeout(packT); packT = setTimeout(packHoch, 1500);
+}
+var packT = null;
+function packHoch() { if (!packT) return; clearTimeout(packT); packT = null; queueChanges(); }
+function packListe(e, m) {
+  var l = e.items.filter(byId);
+  if (m === "z") { var p = packVon(e, "p"), da = l.filter(function (i) { return p[i]; }); if (da.length) l = da; } // zurück muss nur, was auch mit war
+  return l;
+}
+function packStand(e, m) {
+  var o = packVon(e, m), l = packListe(e, m);
+  return { modus: m, alle: l.length, da: l.filter(function (i) { return o[i]; }).length };
+}
+function packModus(e) {
+  if (UI.pack && UI.pack.id === e.id && UI.pack.m) return UI.pack.m;
+  if (evStatus(e) === "vorbei") return "z";
+  var s = packStand(e, "p"); return s.alle && s.da === s.alle && evStatus(e) === "läuft" ? "z" : "p";
+}
+function vPack(e, isWide) {
+  if (!e) { UI.stack.pop(); return listView(); }
+  var m = packModus(e), o = packVon(e, m), l = packListe(e, m), st = packStand(e, m), offen = UI.pack && UI.pack.offen;
+  var h = '<div class="nav"><div class="navrow">' + backBtn(isWide) + '<button class="navbtn" data-act="pack-offen">' + (offen ? "Alles zeigen" : "Nur Offenes") + "</button></div></div>" +
+    '<div class="hero"><div class="num">' + esc(e.name) + "</div><h1>" + (st.da === st.alle ? (m === "p" ? "Alles eingepackt" : "Alles wieder da") : st.da + " von " + st.alle + (m === "p" ? " eingepackt" : " zurück")) + "</h1></div>" +
+    '<div class="pbar"><span style="width:' + (st.alle ? 100 * st.da / st.alle : 0) + '%"></span></div>' +
+    '<div class="sect" style="margin-top:14px"><div class="seg">' + [["p", "Einpacken"], ["z", "Abbau"]].map(function (x) { return '<button data-act="pack-m" data-m="' + x[0] + '" aria-pressed="' + (m === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div></div>" +
+    '<div class="sect"><div class="group"><div class="inrow"><input id="pack-nr" inputmode="text" enterkeyhint="done" placeholder="Nummer abhaken, z. B. 16 oder 16-23" autocomplete="off"><button class="navbtn" data-act="pack-nr">Abhaken</button></div></div>' + (UI.msg || "") + "</div>";
+  UI.msg = "";
+  var by = {};
+  l.forEach(function (i) { var x = byId(i); (by[x.kat] = by[x.kat] || []).push(x); });
+  CATS.concat(Object.keys(by).filter(function (k) { return CATS.indexOf(k) < 0; })).forEach(function (cat) {
+    if (!by[cat]) return;
+    var order = [], tk = {}, da = by[cat].filter(function (x) { return o[x.id]; }).length;
+    by[cat].forEach(function (x) { var k = typKey(x); if (!tk[k]) { tk[k] = []; order.push(k); } tk[k].push(x); });
+    if (offen) order = order.filter(function (k) { return tk[k].some(function (x) { return !o[x.id]; }); });
+    if (!order.length) return;
+    h += '<div class="sect"><div class="sect-h"><span>' + esc(cat) + "</span><span>" + da + " von " + by[cat].length + '</span></div><div class="group">' + order.map(function (k) {
+      var p = tk[k], f = p[0], n = p.filter(function (x) { return o[x.id]; }).length, voll = n === p.length, auf = UI.evOpen["p:" + k], fb = farbe(f);
+      var c = '<div class="cell' + (voll ? " fertig" : "") + '" style="padding-right:6px"><button class="zeile" data-act="pack-typ" data-k="' + esc(k) + '">' + chk(voll, false) + '<span class="body"><div class="t">' + (p.length > 1 ? p.length + "× " : "") + esc(f.bez) + (f.laenge != null ? " " + num(f.laenge) + " m" : "") + '</div><div class="s"><span>' + nrText(p.map(function (x) { return x.id; })) + "</span>" +
+        (fb ? '<span class="tape"><i style="background:' + fb[2] + '"></i>' + fb[0] + "</span>" : "") + (n && !voll ? '<span style="color:var(--warn)">' + n + " von " + p.length + "</span>" : "") + "</div></span></button>" +
+        (p.length > 1 ? '<button class="rm" data-act="pack-auf" data-k="' + esc(k) + '" aria-label="Einzeln abhaken" aria-expanded="' + !!auf + '"><span class="rot' + (auf ? " on" : "") + '">' + IC.chev + "</span></button>" : "") + "</div>";
+      if (auf && p.length > 1) c += '<div class="nums">' + p.map(function (x) { return '<button data-act="pack-id" data-id="' + x.id + '" aria-pressed="' + !!o[x.id] + '">' + pad(x.id) + "</button>"; }).join("") + "</div>";
+      return c;
+    }).join("") + "</div></div>";
+  });
+  if (m === "p") {
+    var vb = verbrauch(eventList(e)).filter(function (c) { return !offen || !o["v:" + c[0]]; });
+    if (vb.length) h += '<div class="sect"><div class="sect-h"><span>Verbrauchsmaterial</span></div><div class="group">' + vb.map(function (c) { var an = o["v:" + c[0]]; return '<button class="cell' + (an ? " fertig" : "") + '" data-act="pack-v" data-v="' + esc(c[0]) + '">' + chk(an, false) + '<span class="body"><div class="t">' + c[1] + "× " + esc(c[0]) + "</div></span></button>"; }).join("") + "</div></div>";
+  } else h += '<div class="hint">Hier steht nur, was du beim Einpacken abgehakt hast. Ist etwas kaputt, stell den Zustand beim Gerät um.</div>';
+  return h + '<div class="sect"><div class="group"><button class="cell link danger" data-act="pack-leer">Alle Häkchen entfernen</button></div><div class="hint">Zu zweit am besten nur auf einem Handy abhaken.</div></div>';
+}
+function handlePack(a, b, e) {
+  if (a === "pack-m") { UI.pack = { id: e.id, m: b.dataset.m, offen: UI.pack && UI.pack.offen }; render(); return; }
+  if (a === "pack-offen") { UI.pack = { id: e.id, m: packModus(e), offen: !(UI.pack && UI.pack.offen) }; render(); return; }
+  if (a === "pack-auf") { UI.evOpen["p:" + b.dataset.k] = !UI.evOpen["p:" + b.dataset.k]; render(); return; }
+  var m = packModus(e), o = packVon(e, m), l = packListe(e, m);
+  UI.pack = { id: e.id, m: m, offen: UI.pack && UI.pack.offen };
+  if (a === "pack-leer") { if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Wirklich alle entfernen? Nochmal tippen"; return; } o = {}; }
+  if (a === "pack-typ") { var ids = l.filter(function (i) { return typKey(byId(i)) === b.dataset.k; }), voll = ids.every(function (i) { return o[i]; }); ids.forEach(function (i) { if (voll) delete o[i]; else o[i] = 1; }); }
+  if (a === "pack-id") { if (o[b.dataset.id]) delete o[b.dataset.id]; else o[b.dataset.id] = 1; }
+  if (a === "pack-v") { var kv = "v:" + b.dataset.v; if (o[kv]) delete o[kv]; else o[kv] = 1; }
+  if (a === "pack-nr") {
+    var pr = parseIds(document.getElementById("pack-nr").value), neu = pr.ids.filter(function (i) { return l.indexOf(i) >= 0; }), fremd = pr.ids.filter(function (i) { return l.indexOf(i) < 0; });
+    if (!pr.ids.length && !pr.bad.length) { toast("Erst eine Nummer eingeben"); return; }
+    var schon = neu.filter(function (i) { return o[i]; }).length; neu.forEach(function (i) { o[i] = 1; });
+    UI.msg = (fremd.length ? '<div class="err">Gehört nicht zu diesem Termin: ' + fremd.slice(0, 20).map(function (i) { var x = byId(i); return pad(i) + (x ? " (" + esc(x.bez) + ")" : ""); }).join(", ") + "</div>" : "") + (pr.bad.length ? '<div class="err">Nicht verstanden: ' + esc(pr.bad.join(", ")) + "</div>" : "");
+    if (neu.length === 1) toast((schon ? "War schon abgehakt: " : "✓ ") + pad(neu[0]) + " " + byId(neu[0]).bez); else if (neu.length) toast(neu.length + " abgehakt");
+  }
+  packSetzen(e, m, o); render();
+  if (a === "pack-nr") { var inp = document.getElementById("pack-nr"); if (inp) inp.focus(); }
+}
+
 // ---------- Packliste zum Drucken ----------
 function openPackliste(title, sub2, list, perPiece, check) {
-  var by = {};
+  var by = {}, roh = list;
+  // Gleiche Stücke in eine Zeile: 8× LED Par, Nr. 016 bis 023
+  if (perPiece) {
+    var tk = {}, neu = [];
+    list.forEach(function (o) { var k = typKey(o.x); if (!tk[k]) { tk[k] = { x: o.x, n: 0, ids: [], bad: [] }; neu.push(tk[k]); } tk[k].n++; tk[k].ids.push(o.x.id); if (problem(o.x)) tk[k].bad.push(pad(o.x.id) + " " + o.x.zustand); });
+    list = neu;
+  }
   list.forEach(function (o) { (by[o.x.kat] = by[o.x.kat] || []).push(o); });
   var total = list.reduce(function (s, o) { return s + o.n; }, 0);
   var miss = check.acc.concat(check.rows).filter(function (r) { return r.have < r.need; });
@@ -942,14 +1047,14 @@ function openPackliste(title, sub2, list, perPiece, check) {
   if (miss.length) h += '<div class="pl-warn">Achtung, es fehlt noch: ' + miss.map(function (r) { return (r.need - r.have) + "× " + esc(r.label); }).join(", ") + "</div>";
   CATS.concat(Object.keys(by).filter(function (k) { return CATS.indexOf(k) < 0; })).forEach(function (cat) {
     if (!by[cat]) return;
-    h += '<div class="pl-cat">' + esc(cat) + "</div><table class=\"pl-t\">" + by[cat].map(function (o) {
+    h += '<div class="pl-cat">' + esc(cat) + "</div><table class=\"pl-t\"><tr><th>hin</th><th>zurück</th><th></th><th></th><th></th></tr>" + by[cat].map(function (o) {
       var f = farbe(o.x);
-      var detail = [[o.x.herst, o.x.modell].filter(Boolean).join(" "), o.x.laenge != null ? num(o.x.laenge) + " m" : "", f ? "Band " + f[0] : ""].filter(Boolean).join(" · ");
-      return '<tr><td class="pl-box">☐</td><td class="pl-q">' + (perPiece ? pad(o.x.id) : o.n + "×") + '</td><td><b>' + esc(o.x.bez) + "</b>" + (detail ? '<div class="pl-d">' + esc(detail) + "</div>" : "") + "</td><td class=\"pl-z\">" + (o.x.zustand !== "funktioniert" && perPiece ? esc(o.x.zustand) : "") + "</td></tr>";
+      var detail = [[o.x.herst, o.x.modell].filter(Boolean).join(" "), o.x.laenge != null ? num(o.x.laenge) + " m" : "", f ? "Band " + f[0] : "", o.ids ? "Nr. " + nrText(o.ids) : ""].filter(Boolean).join(" · ");
+      return '<tr><td class="pl-box">☐</td><td class="pl-box">☐</td><td class="pl-q">' + o.n + "×" + '</td><td><b>' + esc(o.x.bez) + "</b>" + (detail ? '<div class="pl-d">' + esc(detail) + "</div>" : "") + "</td><td class=\"pl-z\">" + (o.bad ? esc(o.bad.join(", ")) : "") + "</td></tr>";
     }).join("") + "</table>";
   });
-  var cons = verbrauch(list);
-  if (cons.length) h += '<div class="pl-cat">Verbrauchsmaterial</div><table class="pl-t">' + cons.map(function (c) { return '<tr><td class="pl-box">☐</td><td class="pl-q">' + c[1] + '×</td><td><b>' + esc(c[0]) + "</b></td><td></td></tr>"; }).join("") + "</table>";
+  var cons = verbrauch(roh);
+  if (cons.length) h += '<div class="pl-cat">Verbrauchsmaterial</div><table class="pl-t">' + cons.map(function (c) { return '<tr><td class="pl-box">☐</td><td class="pl-box"></td><td class="pl-q">' + c[1] + '×</td><td><b>' + esc(c[0]) + "</b></td><td></td></tr>"; }).join("") + "</table>";
   h += '<div class="pl-foot">Gepackt von: ______________________ &nbsp;&nbsp; Datum: ____________ &nbsp;&nbsp; Zurück und geprüft: ☐</div></div></div></div>';
   document.getElementById("layer").innerHTML = h;
 }
@@ -1245,6 +1350,7 @@ function flush() {
 // Holt den Stand aus der Tabelle. Vorher geht alles Lokale hoch.
 function pull() {
   if (!SY.token || SYS.pulling) return Promise.resolve(false);
+  packHoch();
   return flush().then(function () {
     if (SY.queue.length) return false;
     SYS.pulling = true;
@@ -1259,6 +1365,7 @@ function pull() {
       var sig = JSON.stringify(d);
       if (sig !== SY.sig) {
         SY.sig = sig;
+        d.profiles = d.profiles || {}; if (!d.profiles._pack && DB.profiles._pack) d.profiles._pack = DB.profiles._pack; // Häkchen nie durch einen leeren Stand verlieren
         DB = { items: d.items, events: d.events || [], kits: d.kits || [], profiles: d.profiles || {} };
         items = DB.items; saveLocal(); SY.snap = snapOf();
         if (kitsUmbenennen()) persist();
@@ -1285,7 +1392,7 @@ function startSync() {
   SYS.started = true;
   pull();
   setInterval(function () { if (document.visibilityState === "visible") { if (needRender) softRender(); pull(); } }, 60000);
-  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") pull(); });
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") pull(); else packHoch(); });
   window.addEventListener("online", function () { pull(); });
   document.addEventListener("focusout", function () { setTimeout(function () { if (needRender) softRender(); }, 300); });
 }
@@ -1435,6 +1542,8 @@ document.addEventListener("click", function (e) {
   var a = b.dataset.act, x = current(), ev = currentEv();
   if (a === "close-bg") { if (e.target === b) { closeLayer(); PK = null; } return; }
   if (PK && handlePicker(a, b)) return;
+  if (a === "pack" && ev) { UI.pack = null; UI.stack.push({ type: "pack", id: ev.id }); render(); scrollTopAll(); return; }
+  if (a.indexOf("pack-") === 0) { var pt = topOf("pack"), pe = pt && evById(pt.id); if (pe) handlePack(a, b, pe); return; }
   if ((a === "item" || a === "group" || a === "event" || a === "kit" || a === "filter") && !leaveEdit()) return;
   if (a === "item") { if (wide.matches && !b.closest("#dpane")) UI.stack = []; UI.stack.push({ type: "item", id: Number(b.dataset.id) }); UI.more = false; render(); scrollTopAll(); }
   else if (a === "group") { UI.stack = [{ type: "group", key: b.dataset.k }]; render(); scrollTopAll(); }
@@ -1503,6 +1612,26 @@ document.addEventListener("click", function (e) {
   else if (a === "sync-now") syncNow();
   else if (a === "disconnect") disconnect(b);
 });
+// ---------- Zurück-Taste am Handy ----------
+// Jede Ebene (Bereich, Stück, Bearbeiten, offenes Blatt) bekommt einen Eintrag im Verlauf. So geht Zurück eine Ebene hoch statt aus der App raus.
+var histIgnor = 0;
+history.replaceState({ d: 0 }, "");
+function tiefe() { return SY.token ? (UI.tab !== "bestand" ? 1 : 0) + UI.stack.length + (UI.edit ? 1 : 0) + (document.getElementById("layer").innerHTML ? 1 : 0) : 0; }
+function histSync() {
+  var h = (history.state && history.state.d) || 0, t = tiefe();
+  if (t > h) while (h < t) history.pushState({ d: ++h }, "");
+  else if (t < h) { histIgnor++; history.go(t - h); }
+}
+window.addEventListener("popstate", function () {
+  if (histIgnor) { histIgnor--; return; }
+  var z = (history.state && history.state.d) || 0;
+  if (tiefe() > z && document.getElementById("layer").innerHTML) { closeLayer(); PK = null; }
+  if (tiefe() > z && UI.edit) { if (!leaveEdit()) { histSync(); return; } }
+  while (tiefe() > z && UI.stack.length) { UI.stack.pop(); UI.more = false; }
+  if (tiefe() > z) UI.tab = "bestand";
+  render();
+});
+document.addEventListener("click", function () { setTimeout(histSync, 0); });
 var qT;
 document.addEventListener("input", function (e) {
   if (e.target.id === "q") {
@@ -1524,8 +1653,11 @@ document.addEventListener("keydown", function (e) {
   if (e.target.id === "kit-add" && e.key === "Enter") { var kb = document.querySelector('[data-act="kit-add"]'); if (kb) kb.click(); }
   if (e.target.id === "nm" && e.key === "Enter") { var sb = document.querySelector('[data-act^="save-kit"]'); if (sb) sb.click(); }
   if (e.target.id === "ev-add" && e.key === "Enter") { var btn = document.querySelector('[data-act="ev-add"]'); if (btn) btn.click(); }
+  if (e.target.id === "pack-nr" && e.key === "Enter") { var pb = document.querySelector('[data-act="pack-nr"]'); if (pb) pb.click(); }
+  if (e.target.id === "ev-name" && e.key === "Enter") { var eb = document.querySelector('[data-act="save-ev"]'); if (eb) eb.click(); }
   if (e.target.id === "c-pw" && e.key === "Enter") connect();
   if (e.key === "Escape" && document.getElementById("layer").innerHTML) { closeLayer(); PK = null; }
+  if (e.key === "Enter" || e.key === "Escape") setTimeout(histSync, 0);
 });
 wide.addEventListener("change", render);
 if (themeNow() !== "system") setTheme(themeNow());
