@@ -1300,8 +1300,11 @@ function sySave() { try { localStorage.setItem(SYNC_KEY, JSON.stringify(SY)); } 
 var FIELDS = ["id", "kat", "bez", "herst", "modell", "laenge", "qs", "zustand", "preis", "paket", "notiz"];
 function slim(x) { var o = {}; FIELDS.forEach(function (f) { if (x[f] != null && x[f] !== "") o[f] = x[f]; }); return o; }
 function api(body) {
-  return fetch(SY.url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) })
+  // Hängt die Verbindung, nach 60 Sekunden abbrechen. Sonst gleicht die App bis zum nächsten Neustart nichts mehr ab.
+  var stopp = new AbortController(), uhr = setTimeout(function () { stopp.abort(); }, 60000);
+  return fetch(SY.url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body), signal: stopp.signal })
     .then(function (r) { return r.json(); })
+    .then(function (d) { clearTimeout(uhr); return d; }, function (e) { clearTimeout(uhr); throw e; })
     .then(function (res) { if (res && res.error === "login") loggedOut(); return res; });
 }
 // Schlüssel abgelaufen oder Passwort geändert: zurück zur Anmeldung, offene Änderungen bleiben gespeichert.
@@ -1390,6 +1393,7 @@ function syncHint() { var el = document.getElementById("sync-hint"); if (el) { v
 function startSync() {
   if (!SY.token || SYS.started) return;
   SYS.started = true;
+  if (SY.snap) queueChanges(); // Häkchen vom Packen, die beim Schließen der App noch nicht hochgeladen waren
   pull();
   setInterval(function () { if (document.visibilityState === "visible") { if (needRender) softRender(); pull(); } }, 60000);
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") pull(); else packHoch(); });
@@ -1552,8 +1556,8 @@ document.addEventListener("click", function (e) {
   else if (a === "filter") { UI.filter = UI.filter === b.dataset.f ? null : b.dataset.f; UI.stack = []; render(); }
   else if (a === "goto") { UI.tab = "bestand"; UI.filter = b.dataset.f; UI.q = ""; UI.stack = []; render(); scrollTopAll(); }
   else if (a === "cat") { UI.tab = "bestand"; UI.filter = "alle"; UI.q = b.dataset.k; UI.stack = []; render(); scrollTopAll(); }
-  else if (a === "zustand" && x) { var z = b.dataset.z; if (z !== x.zustand) { var vz = x.zustand; x.zustand = z; log(x, "Zustand: " + z + " (vorher " + vz + ")"); persist(); render(); toast("Zustand: " + z); } }
-  else if (a === "note" && x) { var t = document.getElementById("f-note").value.trim(); if (!t) { toast("Erst etwas eintippen"); return; } log(x, t); persist(); render(); toast("Eingetragen"); }
+  else if (a === "zustand" && x) { if (UI.edit && !saveEdit(x)) return; var z = b.dataset.z; if (z !== x.zustand) { var vz = x.zustand; x.zustand = z; log(x, "Zustand: " + z + " (vorher " + vz + ")"); persist(); render(); toast("Zustand: " + z); } }
+  else if (a === "note" && x) { var t = document.getElementById("f-note").value.trim(); if (!t) { toast("Erst etwas eintippen"); return; } if (UI.edit && !saveEdit(x)) return; log(x, t); persist(); render(); toast("Eingetragen"); }
   else if (a === "edit" && x) { if (UI.edit) { if (saveEdit(x)) { UI.edit = false; render(); } } else { UI.edit = true; render(); } }
   else if (a === "del" && x) document.getElementById("delbox").innerHTML = '<div class="pad" style="padding:10px 0 0"><div class="hint" style="padding:0">Nr. ' + pad(x.id) + ' wirklich löschen?</div><button class="btn danger" data-act="del-yes">Endgültig löschen</button></div>';
   else if (a === "del-yes" && x) { items = items.filter(function (y) { return y.id !== x.id; }); DB.events.forEach(function (v) { v.items = v.items.filter(function (id) { return id !== x.id; }); }); persist(); UI.edit = false; UI.stack.pop(); render(); toast("Gelöscht"); }
@@ -1645,7 +1649,7 @@ document.addEventListener("input", function (e) {
 });
 document.addEventListener("change", function (e) {
   if (e.target.id === "n-tpl") { var t = byId(parseInt(e.target.value, 10)); if (t) { document.getElementById("n-fields").innerHTML = newFields(t); toast("Daten von Nr. " + pad(t.id) + " übernommen"); } else if (e.target.value) toast("Nummer nicht gefunden"); }
-  if (e.target.dataset && e.target.dataset.p) { var px = current(); if (px) { var pp = JSON.parse(JSON.stringify(prof(px))); var f = e.target.dataset.p; pp[f] = f === "dmx" ? e.target.value === "1" : f === "xlr" ? Number(e.target.value) : e.target.value; DB.profiles[typKey(px)] = pp; persist(); toast("Gespeichert"); render(); } }
+  if (e.target.dataset && e.target.dataset.p) { var px = current(); if (px) { if (UI.edit && !saveEdit(px)) return; var pp = JSON.parse(JSON.stringify(prof(px))); var f = e.target.dataset.p; pp[f] = f === "dmx" ? e.target.value === "1" : f === "xlr" ? Number(e.target.value) : e.target.value; DB.profiles[typKey(px)] = pp; persist(); toast("Gespeichert"); render(); } }
   if (e.target.id === "ev-von") { var bi = document.getElementById("ev-bis"); if (bi && bi.value < e.target.value) bi.value = e.target.value; }
 });
 document.addEventListener("keydown", function (e) {
@@ -1655,6 +1659,7 @@ document.addEventListener("keydown", function (e) {
   if (e.target.id === "ev-add" && e.key === "Enter") { var btn = document.querySelector('[data-act="ev-add"]'); if (btn) btn.click(); }
   if (e.target.id === "pack-nr" && e.key === "Enter") { var pb = document.querySelector('[data-act="pack-nr"]'); if (pb) pb.click(); }
   if (e.target.id === "ev-name" && e.key === "Enter") { var eb = document.querySelector('[data-act="save-ev"]'); if (eb) eb.click(); }
+  if (e.target.id === "f-note" && e.key === "Enter") { var nb = document.querySelector('[data-act="note"]'); if (nb) nb.click(); }
   if (e.target.id === "c-pw" && e.key === "Enter") connect();
   if (e.key === "Escape" && document.getElementById("layer").innerHTML) { closeLayer(); PK = null; }
   if (e.key === "Enter" || e.key === "Escape") setTimeout(histSync, 0);
